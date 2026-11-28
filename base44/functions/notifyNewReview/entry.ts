@@ -36,7 +36,16 @@ export default async function (req) {
     const stars = '⭐'.repeat(rating);
     const serviceName = cleanText(review.service_name, 120);
     const reviewerName = cleanText(review.reviewer_name, 80) || 'Anonymous';
-    const reviewerEmail = cleanText(review.reviewer_email, 120);
+
+    // The reviewer's address is never stored on the public review record, so it
+    // is resolved here from the author's account, server-side only.
+    let reviewerEmail = '';
+    try {
+      const author = await base44.asServiceRole.entities.User.get(review.created_by_id);
+      reviewerEmail = cleanText(author?.email, 120);
+    } catch (_error) {
+      reviewerEmail = '';
+    }
 
     const replyLink = reviewerEmail
       ? `https://mail.google.com/mail/?view=cm&to=${encodeURIComponent(reviewerEmail)}&su=${encodeURIComponent(`Re: Review for ${serviceName}`)}`

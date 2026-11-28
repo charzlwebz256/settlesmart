@@ -62,11 +62,12 @@ export default function ServiceReviews({ serviceKey, serviceName, province }) {
 
   const mutation = useMutation({
     mutationFn: async (data) => {
-      // Derive identity from the authenticated session, never trust client-supplied name/email
+      // Derive the display name from the session, never from client input. The
+      // account email is deliberately not stored on the record: reviews are
+      // public, and notifyNewReview looks the author up server-side instead.
       const user = await base44.auth.me();
       const reviewerName = user?.full_name || 'Anonymous';
-      const reviewerEmail = user?.email || '';
-      const payload = { ...data, reviewer_name: reviewerName, reviewer_email: reviewerEmail };
+      const payload = { ...data, reviewer_name: reviewerName };
       const created = await base44.entities.ServiceReview.create(payload);
       // Fire-and-forget owner notification, never block the review save.
       // The backend resolves the recipient; the client only passes the id.
