@@ -53,29 +53,19 @@ export default function HomeHero({ user, profile, city, province, hasProfile, on
           </div>
         )}
 
-        <div className="grid grid-cols-1 items-center gap-2 md:grid-cols-2 md:gap-12">
-          <div className="relative">
-            {/* On phones the illustration sits behind the headline instead of below it */}
-            <img
-              src="https://liveassets.ca/wp-content/uploads/2022/01/section-planningforcanada-1.png"
-              alt=""
-              aria-hidden="true"
-              loading="eager"
-              className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-25 md:hidden"
-            />
-            <div className="relative">
-              <h1 className="text-center font-heading font-extrabold text-3xl md:text-left md:text-5xl text-foreground leading-[1.1]">
-                Settle smarter, Live better
-              </h1>
-              <p className="text-center font-heading font-extrabold text-xl md:text-left md:text-3xl text-primary leading-tight mt-1">
-                &amp; Thrive in Canada
-              </p>
-              <p className="text-muted-foreground text-base md:text-lg leading-relaxed mt-4 max-w-2xl">
-                Free, verified settlement help for newcomers settling in Canada: your first steps, local
-                services by province and city, jobs, housing, health care and benefits. Browsing needs no
-                account.
-              </p>
-            </div>
+        <div className="grid grid-cols-[1.2fr_1fr] items-center gap-3 md:grid-cols-2 md:gap-12">
+          <div>
+            <h1 className="font-heading font-extrabold text-2xl text-foreground leading-[1.15] sm:text-3xl md:text-5xl md:leading-[1.1]">
+              Settle smarter, Live better
+            </h1>
+            <p className="font-heading font-extrabold text-base text-primary leading-tight mt-1 sm:text-xl md:text-3xl">
+              &amp; Thrive in Canada
+            </p>
+            <p className="mt-2 text-xs leading-relaxed text-muted-foreground sm:text-base md:mt-4 md:text-lg">
+              Free, verified settlement help for newcomers settling in Canada: your first steps, local
+              services by province and city, jobs, housing, health care and benefits. Browsing needs no
+              account.
+            </p>
           </div>
           <img
             src="https://liveassets.ca/wp-content/uploads/2022/01/section-planningforcanada-1.png"
@@ -83,7 +73,7 @@ export default function HomeHero({ user, profile, city, province, hasProfile, on
             loading="eager"
             fetchPriority="high"
             decoding="async"
-            className="hidden max-h-[480px] w-auto max-w-full object-contain md:ml-auto md:mr-0 md:block"
+            className="max-h-[260px] w-full object-contain sm:max-h-[340px] md:ml-auto md:mr-0 md:max-h-[480px]"
           />
         </div>
 
