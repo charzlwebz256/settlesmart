@@ -73,7 +73,7 @@ export default function HomeHero({ user, profile, city, province, hasProfile, on
             loading="eager"
             fetchPriority="high"
             decoding="async"
-            className="mx-auto max-h-[480px] w-auto max-w-full object-contain md:ml-auto md:mr-0"
+            className="mr-auto max-h-[480px] w-auto max-w-full object-contain md:ml-auto md:mr-0"
           />
         </div>
 
