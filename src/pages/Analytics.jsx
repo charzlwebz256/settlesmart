@@ -298,7 +298,7 @@ export default function Analytics() {
       )}
 
       {isLoading ? (
-        <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {Array.from({ length: 8 }).map((_, index) => (
             <div key={index} className="h-28 animate-pulse rounded-2xl border border-border/50 bg-card" />
           ))}
@@ -314,7 +314,7 @@ export default function Analytics() {
         </div>
       ) : (
         <div className="mt-4 space-y-4">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {kpis.map((row, index) => (
               <KpiCard
                 key={row.metric}
@@ -527,7 +527,7 @@ export default function Analytics() {
           </Section>
 
           <Section title="Platform growth" description="Traffic and conversion from the data the app stores.">
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {[
                 { label: 'Page visits in period', value: data.activity.visits },
                 { label: 'Previous equal period', value: data.activity.prevVisits },
