@@ -334,7 +334,14 @@ export default function Analytics() {
             ))}
           </div>
 
-          <AnalyticsInsights summary={aiSummary} rangeLabel={rangeLabel} />
+          <AnalyticsInsights
+            summary={aiSummary}
+            rangeLabel={rangeLabel}
+            province={province}
+            city={city}
+            onProvince={(value) => { setProvince(value); setCity(''); }}
+            onCity={setCity}
+          />
 
           <Section
             title="User analytics"
