@@ -36,7 +36,7 @@ export default function KpiCard({
             setOpen(true);
           }
         }}
-        className="kpi-card group relative cursor-pointer overflow-hidden rounded-2xl border border-border/50 bg-card p-4 hover:border-primary/40 hover:shadow-lg"
+        className="kpi-card group relative cursor-pointer overflow-hidden rounded-2xl border border-border/50 bg-card p-3 hover:border-primary/40 hover:shadow-lg sm:p-4"
         style={{ boxShadow: `inset 3px 0 0 0 ${accent}`, animationDelay: `${Math.min(index, 14) * 45}ms` }}
       >
         <div className="flex items-start justify-between gap-2">
