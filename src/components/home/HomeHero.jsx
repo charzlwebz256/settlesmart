@@ -53,7 +53,7 @@ export default function HomeHero({ user, profile, city, province, hasProfile, on
           </div>
         )}
 
-        <div className="grid grid-cols-1 items-center gap-8 md:grid-cols-2 md:gap-12">
+        <div className="grid grid-cols-1 items-center gap-2 md:grid-cols-2 md:gap-12">
           <div>
             <h1 className="font-heading font-extrabold text-3xl md:text-5xl text-foreground leading-[1.1]">
               Settle smarter, Live better
