@@ -5,6 +5,7 @@ import AnalyticsControls from '@/components/analytics/AnalyticsControls';
 import KpiCard from '@/components/analytics/KpiCard';
 import TrendChart from '@/components/analytics/TrendChart';
 import DistributionChart from '@/components/analytics/DistributionChart';
+import AnalyticsInsights from '@/components/analytics/AnalyticsInsights';
 import { exportCsv, exportPdf, exportChartsPdf } from '@/lib/analyticsExport';
 import { colorForName } from '@/lib/chartColors';
 import { AlertTriangle, BarChart3, Lock, RotateCcw, X } from 'lucide-react';
@@ -147,6 +148,57 @@ export default function Analytics() {
       ]
     : [];
 
+  // Exactly what the dashboard shows, in the compact form Nexa reads.
+  const aiSummary = useMemo(() => {
+    if (!data) return null;
+    const provincePart = (data.users.byProvince || []).filter((row) => !province || row.name === province).slice(0, 5);
+    const cityPart = (data.users.cityRows || [])
+      .filter((row) => !province || String(row.province || '').toLowerCase() === province.toLowerCase())
+      .filter((row) => !city || String(row.name).toLowerCase().includes(city.toLowerCase()))
+      .slice(0, 5);
+    return {
+      reporting_period: rangeLabel,
+      showing: [city, province].filter(Boolean).join(', ') || 'all of Canada',
+      users: {
+        total: data.users.total,
+        new_in_period: data.users.newInRange,
+        growth_percent_vs_previous_period: data.users.growth,
+        retention_percent: data.users.retention,
+        finished_onboarding: data.users.onboarded,
+        top_provinces: provincePart.map((row) => `${row.name}: ${row.count}`),
+        top_cities: cityPart.map((row) => `${row.name}: ${row.count}`),
+      },
+      activity: {
+        page_visits: data.activity.visits,
+        daily_active_users: data.activity.dau,
+        monthly_active_users: data.activity.mau,
+        returning_users: data.activity.returning,
+        visit_to_signup_conversion_percent: data.activity.conversion,
+      },
+      settlement: {
+        checklist_steps: data.settlement.total,
+        completed_steps: data.settlement.completed,
+        completion_rate_percent: data.settlement.rate,
+        people_with_a_checklist: data.settlement.usersWithPlan,
+      },
+      directory: {
+        records: data.resources.total,
+        verified: data.resources.verified,
+        verification_rate_percent: data.resources.verificationRate,
+        needs_review: data.resources.needsReview,
+        inactive: data.resources.inactive,
+        open_correction_reports: data.resources.reportsOpen,
+      },
+      jobs: {
+        tracked: data.jobs.total,
+        applied: data.jobs.applied,
+        interviewing: data.jobs.interviewing,
+        offers: data.jobs.offers,
+      },
+      top_searches: (data.searches.top || []).slice(0, 5).map((row) => `${row.name}: ${row.count}`),
+    };
+  }, [data, rangeLabel, province, city]);
+
   const exportRows = kpis.map((row) => ({
     metric: row.metric,
     value: row.unavailable ? 'Data unavailable' : row.value,
@@ -281,6 +333,8 @@ export default function Analytics() {
               />
             ))}
           </div>
+
+          <AnalyticsInsights summary={aiSummary} rangeLabel={rangeLabel} />
 
           <Section
             title="User analytics"
