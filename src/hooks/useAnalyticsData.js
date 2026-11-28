@@ -53,7 +53,7 @@ function uniqueUsers(list) {
   return new Set(list.map((item) => item.created_by_id).filter(Boolean)).size;
 }
 
-export function useAnalyticsData(range) {
+export function useAnalyticsData(range, enabled = true) {
   const start = range.start.getTime();
   const end = range.end.getTime();
   const span = Math.max(end - start, DAY);
@@ -61,6 +61,7 @@ export function useAnalyticsData(range) {
 
   return useQuery({
     queryKey: ['analytics', start, end],
+    enabled,
     queryFn: async () => {
       const startISO = new Date(start).toISOString();
       const endISO = new Date(end).toISOString();

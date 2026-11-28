@@ -47,6 +47,17 @@ export default function ReportResourceDialog({ open, onOpenChange, service }) {
         details: details.trim(),
         status: 'open',
       });
+      // The same report is emailed to the app owner so a correction never waits
+      // for someone to open the dashboard.
+      base44.functions
+        .invoke('sendResourceReport', {
+          service_id: service.id,
+          service_name: service.name,
+          province: service.province,
+          issue_type: issueType,
+          details: details.trim(),
+        })
+        .catch(() => {});
       setDone(true);
     } catch (err) {
       setError(err.message || 'Your report could not be sent. Please try again.');

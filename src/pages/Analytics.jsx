@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { base44 } from '@/api/base44Client';
 import { useAuth } from '@/lib/AuthContext';
 import { useAnalyticsData } from '@/hooks/useAnalyticsData';
 import AnalyticsControls from '@/components/analytics/AnalyticsControls';
@@ -84,7 +83,7 @@ export default function Analytics() {
   const rangeLabel = rangeLabelOf(range);
   const period = `Period: ${rangeLabel}`;
 
-  const { data, isLoading, isError, error, refetch } = useAnalyticsData(range);
+  const { data, isLoading, isError, error, refetch } = useAnalyticsData(range, isAdmin);
 
   const locationMatch = (name) => {
     if (!name) return false;

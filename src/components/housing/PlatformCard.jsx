@@ -1,8 +1,8 @@
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, MapPin } from 'lucide-react';
 import SiteLogo from '@/components/housing/SiteLogo';
 
 // One rental platform: what it lists, what it is good at, and a link out.
-export default function PlatformCard({ platform }) {
+export default function PlatformCard({ platform, locationLabel }) {
   return (
     <div className="flex flex-col rounded-2xl border border-border/60 bg-card p-4">
       <div className="flex items-start justify-between gap-2">
@@ -30,6 +30,12 @@ export default function PlatformCard({ platform }) {
           </li>
         ))}
       </ul>
+
+      {locationLabel && (
+        <p className="mt-2 inline-flex items-center gap-1 text-[10px] text-muted-foreground">
+          <MapPin className="h-2.5 w-2.5" /> Search in {locationLabel}
+        </p>
+      )}
 
       <a
         href={platform.url}

@@ -54,7 +54,7 @@ const secondaryNav = [
   { path: '/assistant', icon: MessageCircle, label: 'Ask Nexa' },
   { path: '/checklist', icon: BookOpen, label: 'Checklist' },
   { path: '/profile', icon: User, label: 'My Profile' },
-  { path: '/admin', icon: BarChart3, label: 'Admin Overview', adminOnly: true },
+  { path: '/analytics', icon: BarChart3, label: 'Analytics', adminOnly: true },
   { path: '/support-us', icon: Heart, label: 'Support Us' },
   { path: '/meet-the-developer', icon: Info, label: 'Meet the Developer' },
   { path: '/connect', icon: Plug, label: 'Connect AI Assistants' },

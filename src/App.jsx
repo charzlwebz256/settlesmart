@@ -22,7 +22,7 @@ import TimeZones from './pages/TimeZones';
 import Assistant from './pages/Assistant';
 import Checklist from './pages/Checklist';
 import Profile from './pages/Profile';
-import AdminDashboard from './pages/AdminDashboard';
+import Analytics from './pages/Analytics';
 import TransitMap from './pages/TransitMap';
 import Events from './pages/Events';
 import Jobs from './pages/Jobs';
@@ -142,7 +142,8 @@ const AuthenticatedApp = () => {
 
         {/* Admin stays restricted to signed-in admins */}
         <Route element={<ProtectedRoute unauthenticatedElement={<ProtectedSignInPrompt />} />}>
-          <Route path="/admin" element={<AdminDashboard />} />
+          <Route path="/analytics" element={<Analytics />} />
+          <Route path="/admin" element={<Navigate to="/analytics" replace />} />
         </Route>
       </Route>
       <Route path="/onboarding" element={<Onboarding />} />

@@ -6,6 +6,7 @@ import ChatMessage from '@/components/nexa/ChatMessage';
 import { HeartbeatDot } from '@/components/nexa/Heartbeat';
 import TalkingBars from '@/components/nexa/TalkingBars';
 import NexaComposer from '@/components/nexa/NexaComposer';
+import NexaInfoPanel from '@/components/nexa/NexaInfoPanel';
 import { useSpeech } from '@/hooks/useSpeech';
 import { loadConversations, saveConversation, deleteConversation, newConversation } from '@/lib/nexaHistory';
 import { NEXA_PORTRAIT } from '@/data/nexaPortrait';
@@ -190,6 +191,8 @@ export default function NexaChatPanel({
   };
 
   const empty = active.messages.length === 0;
+  // The facts panel follows her newest answer, so it always matches the question asked.
+  const lastAnswer = [...active.messages].reverse().find((message) => message.role === 'assistant')?.content || '';
 
   return (
     <div className={cn('relative flex flex-col overflow-hidden rounded-2xl border border-border/50 bg-card', className)}>
@@ -350,6 +353,8 @@ export default function NexaChatPanel({
         )}
         <div ref={endRef} />
       </div>
+
+      {lastAnswer && <div className="px-3.5 pb-1"><NexaInfoPanel text={lastAnswer} /></div>}
 
       <NexaComposer
         value={input}
