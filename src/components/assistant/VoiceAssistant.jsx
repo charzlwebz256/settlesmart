@@ -74,9 +74,11 @@ export default function VoiceAssistant() {
 
   const loadSiteData = async () => {
     try {
+      // Only the totals feed the assistant's context, so count on the server
+      // instead of loading every service and event record.
       const [services, events] = await Promise.all([
-        base44.entities.Service.list(),
-        base44.entities.Event.list(),
+        base44.entities.Service.count(),
+        base44.entities.Event.count(),
       ]);
       setSiteData({ services, events });
     } catch (error) {
@@ -137,7 +139,7 @@ export default function VoiceAssistant() {
       }
 
       const context = siteData
-        ? `Available Services: ${siteData.services?.length || 0} | Available Events: ${siteData.events?.length || 0}`
+        ? `Available Services: ${siteData.services || 0} | Available Events: ${siteData.events || 0}`
         : '';
 
       const { data } = await base44.functions.invoke('nexaChat', {
