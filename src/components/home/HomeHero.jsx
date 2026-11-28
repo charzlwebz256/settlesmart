@@ -64,10 +64,10 @@ export default function HomeHero({ user, profile, city, province, hasProfile, on
               className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-25 md:hidden"
             />
             <div className="relative">
-              <h1 className="font-heading font-extrabold text-3xl md:text-5xl text-foreground leading-[1.1]">
+              <h1 className="text-center font-heading font-extrabold text-3xl md:text-left md:text-5xl text-foreground leading-[1.1]">
                 Settle smarter, Live better
               </h1>
-              <p className="font-heading font-extrabold text-xl md:text-3xl text-primary leading-tight mt-1">
+              <p className="text-center font-heading font-extrabold text-xl md:text-left md:text-3xl text-primary leading-tight mt-1">
                 &amp; Thrive in Canada
               </p>
               <p className="text-muted-foreground text-base md:text-lg leading-relaxed mt-4 max-w-2xl">
