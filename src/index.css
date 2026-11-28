@@ -182,6 +182,26 @@
   .talking-bar, .nexa-talking { animation: none; }
 }
 
+/* Analytics cards rise in one after another and lift under the pointer. */
+@keyframes kpi-rise {
+  from { opacity: 0; transform: translateY(12px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.kpi-card {
+  animation: kpi-rise 0.45s cubic-bezier(0.22, 0.9, 0.3, 1) both;
+  transition: transform 0.24s ease, box-shadow 0.24s ease, border-color 0.24s ease;
+}
+.kpi-card:hover {
+  transform: translateY(-3px);
+}
+.kpi-card:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .kpi-card { animation: none; transition: none; }
+}
+
 @keyframes success-pop {
   0% { transform: scale(0.4); opacity: 0; }
   60% { transform: scale(1.2); opacity: 1; }

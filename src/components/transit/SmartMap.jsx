@@ -95,6 +95,8 @@ export default function SmartMap({
   onToggleStops,
   onPickDestination,
   onStopSelect,
+  onPinSelect,
+  focus,
   onLocate,
   locating,
   navigating,
@@ -106,8 +108,8 @@ export default function SmartMap({
   const mapsRef = useRef(null);
   const overlays = useRef({ user: null, accuracy: null, route: null, routeLines: [], routeStops: [], points: [] });
   // Follow me keeps the rider in view until they take the map by hand.
-  const handlers = useRef({ onPickDestination, onStopSelect });
-  handlers.current = { onPickDestination, onStopSelect };
+  const handlers = useRef({ onPickDestination, onStopSelect, onPinSelect });
+  handlers.current = { onPickDestination, onStopSelect, onPinSelect };
 
   const [ready, setReady] = useState(false);
   const [failure, setFailure] = useState(null);
@@ -272,7 +274,8 @@ export default function SmartMap({
     setCentred(true);
   }, [ready, userPosition?.lat, userPosition?.lng, centred]);
 
-  // Start, destination, transit stops and bus stations.
+  // Start, destination, transit stops and bus stations. Every pin answers a tap
+  // with its own details, so the map itself is a way to explore.
   useEffect(() => {
     if (!ready || !mapRef.current) return;
     const maps = mapsRef.current;
@@ -281,10 +284,14 @@ export default function SmartMap({
     const points = [];
 
     if (startCoords) {
-      points.push(new maps.Marker({ map, position: { lat: startCoords[0], lng: startCoords[1] }, icon: pinIcon(maps, '#2563eb'), title: 'Start' }));
+      const marker = new maps.Marker({ map, position: { lat: startCoords[0], lng: startCoords[1] }, icon: pinIcon(maps, '#2563eb'), title: 'Start' });
+      marker.addListener('click', () => handlers.current.onPinSelect?.({ type: 'start', name: 'Starting point', lat: startCoords[0], lng: startCoords[1] }));
+      points.push(marker);
     }
     if (endCoords) {
-      points.push(new maps.Marker({ map, position: { lat: endCoords[0], lng: endCoords[1] }, icon: pinIcon(maps, '#ef4444'), title: 'Destination' }));
+      const marker = new maps.Marker({ map, position: { lat: endCoords[0], lng: endCoords[1] }, icon: pinIcon(maps, '#ef4444'), title: 'Destination' });
+      marker.addListener('click', () => handlers.current.onPinSelect?.({ type: 'destination', name: 'Your destination', lat: endCoords[0], lng: endCoords[1] }));
+      points.push(marker);
     }
 
     if (showStops) {
@@ -293,7 +300,9 @@ export default function SmartMap({
         .slice(0, 80)
         .forEach((stop) => {
           const marker = new maps.Marker({ map, position: { lat: stop.lat, lng: stop.lng }, icon: stopIcon(maps), title: stop.name });
-          marker.addListener('click', () => handlers.current.onStopSelect?.(stop));
+          marker.addListener('click', () => {
+            handlers.current.onPinSelect?.({ type: 'stop', name: stop.name, lat: stop.lat, lng: stop.lng, stop });
+          });
           points.push(marker);
         });
     }
@@ -301,11 +310,23 @@ export default function SmartMap({
     busStations
       .filter((station) => Number.isFinite(station.lat) && Number.isFinite(station.lng))
       .forEach((station) => {
-        points.push(new maps.Marker({ map, position: { lat: station.lat, lng: station.lng }, icon: pinIcon(maps, '#f59e0b'), title: station.name }));
+        const marker = new maps.Marker({ map, position: { lat: station.lat, lng: station.lng }, icon: pinIcon(maps, '#f59e0b'), title: station.name });
+        marker.addListener('click', () => handlers.current.onPinSelect?.({ type: 'station', name: station.name, lat: station.lat, lng: station.lng }));
+        points.push(marker);
       });
 
     overlays.current.points = points;
   }, [ready, startCoords?.join(','), endCoords?.join(','), showStops, nearbyStops, busStations]);
+
+  // A city chosen from the sidebar moves the map there, and the view stays put
+  // instead of snapping back to the GPS fix.
+  useEffect(() => {
+    if (!ready || !mapRef.current || !focus) return;
+    mapRef.current.panTo({ lat: focus.lat, lng: focus.lng });
+    mapRef.current.setZoom(focus.zoom || 12);
+    setFollow(false);
+    setCentred(true);
+  }, [ready, focus?.id]);
 
   // Planned journey: every leg in its own style, its stops, framed in full.
   useEffect(() => {

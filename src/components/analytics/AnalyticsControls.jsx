@@ -2,7 +2,9 @@ import { BarChart3, Download, FileText, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { MobileSelect as Select, MobileSelectContent as SelectContent, MobileSelectItem as SelectItem, MobileSelectTrigger as SelectTrigger, MobileSelectValue as SelectValue } from '@/components/ui/mobile-select';
-import { PROVINCES } from '@/data/canadaLocations';
+import { PROVINCES, PROVINCE_CITIES, citiesFor } from '@/data/canadaLocations';
+
+const ALL_CITIES = [...new Set(Object.values(PROVINCE_CITIES).flat())].sort((a, b) => a.localeCompare(b));
 
 const RANGES = [
   { id: '7', label: 'Last 7 days', days: 7 },
@@ -27,6 +29,10 @@ export default function AnalyticsControls({
   exportingCharts,
   rangeLabel,
 }) {
+  // Every province, territory and city in Canada is selectable, whether or not
+  // anyone from there has signed up yet.
+  const cityOptions = province ? citiesFor(province) : ALL_CITIES;
+
   return (
     <div className="rounded-2xl border border-border/50 bg-card p-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -93,12 +99,17 @@ export default function AnalyticsControls({
           </SelectContent>
         </Select>
 
-        <Input
-          value={city}
-          onChange={(event) => onCity(event.target.value)}
-          placeholder="Filter by city"
-          className="h-9 w-full rounded-xl text-xs sm:w-44"
-        />
+        <Select value={city || 'all'} onValueChange={(value) => onCity(value === 'all' ? '' : value)}>
+          <SelectTrigger className="h-9 w-full rounded-xl text-xs sm:w-48">
+            <SelectValue placeholder="All cities" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All cities</SelectItem>
+            {cityOptions.map((name) => (
+              <SelectItem key={name} value={name}>{name}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
 
         {(province || city) && (
           <Button

@@ -53,14 +53,27 @@ export default function HomeHero({ user, profile, city, province, hasProfile, on
           </div>
         )}
 
-        <h1 className="font-heading font-extrabold text-3xl md:text-5xl text-foreground leading-[1.1] max-w-3xl">
-          New to Canada? Here is exactly where to start.
-        </h1>
-        <p className="text-muted-foreground text-base md:text-lg leading-relaxed mt-4 max-w-2xl">
-          Free, verified settlement help for newcomers settling in Canada: your first steps, local
-          services by province and city, jobs, housing, health care and benefits. Browsing needs no
-          account.
-        </p>
+        <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-2 md:gap-10">
+          <div>
+            <h1 className="font-heading font-extrabold text-3xl md:text-5xl text-foreground leading-[1.1] max-w-3xl">
+              Settle smarter, Live better.
+            </h1>
+            <p className="font-heading font-extrabold text-xl md:text-3xl text-primary leading-tight mt-1">
+              Thrive in Canada.
+            </p>
+            <p className="text-muted-foreground text-base md:text-lg leading-relaxed mt-4 max-w-2xl">
+              Free, verified settlement help for newcomers settling in Canada: your first steps, local
+              services by province and city, jobs, housing, health care and benefits. Browsing needs no
+              account.
+            </p>
+          </div>
+          <img
+            src="https://liveassets.ca/wp-content/uploads/2022/01/section-planningforcanada-1.png"
+            alt="A newcomer family planning their first months in Canada"
+            loading="eager"
+            className="w-full rounded-2xl object-cover shadow-xl ring-1 ring-border/50"
+          />
+        </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-4 mt-8">
           <div className="rounded-2xl bg-card border border-border/60 p-5">

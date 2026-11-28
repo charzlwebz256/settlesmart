@@ -128,6 +128,22 @@ export function useAnalyticsData(range, enabled = true) {
           onboarded: profiles.filter((p) => p.onboarding_completed).length,
           byProvince: toRows(countBy(profiles, (p) => p.province)),
           byCity: toRows(countBy(profiles, (p) => p.city)).slice(0, 8),
+          // City rows keep their province, so a province filter can show exactly
+          // that province's cities instead of matching city names by text.
+          cityRows: (() => {
+            const map = {};
+            profiles.forEach((profile) => {
+              if (!profile.city) return;
+              const key = `${profile.city}||${profile.province || ''}`;
+              map[key] = (map[key] || 0) + 1;
+            });
+            return Object.entries(map)
+              .map(([key, count]) => {
+                const [name, province] = key.split('||');
+                return { name, province, count };
+              })
+              .sort((a, b) => b.count - a.count);
+          })(),
           byLanguage: toRows(countBy(profiles, (p) => p.language_preference)),
           byStatus: toRows(countBy(profiles, (p) => p.immigration_status)),
           registrationsByDay: byDay(newUsers, start, end),

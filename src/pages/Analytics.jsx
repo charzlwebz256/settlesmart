@@ -9,6 +9,9 @@ import { exportCsv, exportPdf, exportChartsPdf } from '@/lib/analyticsExport';
 import { colorForName } from '@/lib/chartColors';
 import { AlertTriangle, BarChart3, Lock, RotateCcw, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { PROVINCES } from '@/data/canadaLocations';
+
+const pct = (part, whole) => (whole ? Math.round((part / whole) * 100) : null);
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -108,30 +111,39 @@ export default function Analytics() {
   };
 
   const provinceRows = (data?.users.byProvince || []).filter((row) => locationMatch(row.name));
-  const cityRows = (data?.users.byCity || []).filter((row) => locationMatch(row.name));
   const resourceProvinceRows = (data?.resources.byProvince || []).filter((row) => locationMatch(row.name));
 
-  const provinceTabs = data?.users.byProvince || [];
-  const cityTabs = (data?.users.byCity || []).slice(0, 6);
+  // Every province, territory and city stays selectable, even with no sign-ups
+  // yet, so the whole country can be inspected instead of only the busy places.
+  const provinceCounts = Object.fromEntries(
+    (data?.users.byProvince || []).map((row) => [String(row.name).toLowerCase(), row.count])
+  );
+  const provinceTabs = PROVINCES.map((name) => ({ name, count: provinceCounts[name.toLowerCase()] || 0 }));
+  const cityRows = (data?.users.cityRows || [])
+    .filter((row) => !province || String(row.province || '').toLowerCase() === province.toLowerCase())
+    .filter((row) => !city || String(row.name).toLowerCase().includes(city.toLowerCase()));
+  const cityTabs = (data?.users.cityRows || [])
+    .filter((row) => !province || String(row.province || '').toLowerCase() === province.toLowerCase())
+    .slice(0, 6);
 
   const kpis = data
     ? [
-        { metric: 'Total registered users', value: data.users.total, change: data.users.growth, definition: 'Accounts stored on the platform.', calculation: 'Every user account in the database, counted once.', source: 'User accounts.', period },
-        { metric: 'Monthly active users', value: data.activity.mau, definition: 'Signed-in people who opened a page in the last 30 days.', calculation: 'Distinct account IDs among stored page visits in the last 30 days.', source: 'Page visit records.', period: 'Last 30 days' },
-        { metric: 'Daily active users', value: data.activity.dau, definition: 'Signed-in people who opened a page in the last 24 hours.', calculation: 'Distinct account IDs among stored page visits in the last 24 hours.', source: 'Page visit records.', period: 'Last 24 hours' },
-        { metric: 'New registrations', value: data.users.newInRange, change: data.users.growth, definition: 'Accounts created in the selected period.', calculation: 'Accounts whose creation date falls inside the period, compared with the previous equal period.', source: 'User accounts.', period },
+        { metric: 'Total registered users', value: data.users.total, change: data.users.growth, definition: 'Accounts stored on the platform.', calculation: 'Every user account in the database, counted once.', source: 'User accounts.', period, share: pct(data.users.onboarded, data.users.total), shareLabel: 'have finished onboarding and saved a settlement profile' },
+        { metric: 'Monthly active users', value: data.activity.mau, definition: 'Signed-in people who opened a page in the last 30 days.', calculation: 'Distinct account IDs among stored page visits in the last 30 days.', source: 'Page visit records.', period: 'Last 30 days', share: pct(data.activity.mau, data.users.total), shareLabel: 'of all registered users opened the app in the last 30 days' },
+        { metric: 'Daily active users', value: data.activity.dau, definition: 'Signed-in people who opened a page in the last 24 hours.', calculation: 'Distinct account IDs among stored page visits in the last 24 hours.', source: 'Page visit records.', period: 'Last 24 hours', share: pct(data.activity.dau, data.activity.mau), shareLabel: 'of monthly active users opened a page today' },
+        { metric: 'New registrations', value: data.users.newInRange, change: data.users.growth, definition: 'Accounts created in the selected period.', calculation: 'Accounts whose creation date falls inside the period, compared with the previous equal period.', source: 'User accounts.', period, share: pct(data.users.newInRange, data.users.total), shareLabel: 'of all accounts were created inside this period' },
         { metric: 'User retention rate', value: data.users.retention === null ? 'Data unavailable' : `${data.users.retention}%`, definition: 'Active users who were also active in the previous equal period.', calculation: 'Retained active users divided by the previous period active users.', source: 'Page visit records.', period },
         { metric: 'User growth rate', value: data.users.growth === null ? 'Data unavailable' : `${data.users.growth}%`, definition: 'Change in new registrations against the previous equal period.', calculation: '(This period registrations − previous period) ÷ previous period × 100.', source: 'User accounts.', period },
-        { metric: 'Total settlement tasks', value: data.settlement.total, definition: 'Checklist steps created by newcomers.', calculation: 'Every checklist record stored, across all accounts.', source: 'Checklist records.', period: 'All time' },
-        { metric: 'Completed settlement tasks', value: data.settlement.completed, definition: 'Checklist steps marked complete.', calculation: 'Checklist records whose completed flag is on.', source: 'Checklist records.', period: 'All time' },
+        { metric: 'Total settlement tasks', value: data.settlement.total, definition: 'Checklist steps created by newcomers.', calculation: 'Every checklist record stored, across all accounts.', source: 'Checklist records.', period: 'All time', share: pct(data.settlement.usersWithPlan, data.users.total), shareLabel: 'of registered people have built a settlement checklist' },
+        { metric: 'Completed settlement tasks', value: data.settlement.completed, definition: 'Checklist steps marked complete.', calculation: 'Checklist records whose completed flag is on.', source: 'Checklist records.', period: 'All time', share: data.settlement.rate, shareLabel: 'of all settlement steps are marked complete' },
         { metric: 'Checklist completion rate', value: data.settlement.rate === null ? 'Data unavailable' : `${data.settlement.rate}%`, definition: 'Completed steps divided by all steps created.', calculation: 'Completed steps ÷ all steps × 100.', source: 'Checklist records.', period: 'All time' },
         { metric: 'Total resources listed', value: data.resources.total, definition: 'Directory records in the database.', calculation: 'Every service record stored.', source: 'Service directory.', period: 'All time' },
-        { metric: 'Verified resources', value: data.resources.verified, definition: 'Records whose status is verified against an official source.', calculation: 'Records with verification status "verified".', source: 'Service directory.', period: 'All time' },
-        { metric: 'Unverified or expired resources', value: data.resources.unverified, definition: 'Records pending, due for review, needing correction or inactive.', calculation: 'All records whose status is not "verified".', source: 'Service directory.', period: 'All time' },
+        { metric: 'Verified resources', value: data.resources.verified, definition: 'Records whose status is verified against an official source.', calculation: 'Records with verification status "verified".', source: 'Service directory.', period: 'All time', share: data.resources.verificationRate, shareLabel: 'of the directory is verified against an official source' },
+        { metric: 'Unverified or expired resources', value: data.resources.unverified, definition: 'Records pending, due for review, needing correction or inactive.', calculation: 'All records whose status is not "verified".', source: 'Service directory.', period: 'All time', share: data.resources.verificationRate === null ? null : 100 - data.resources.verificationRate, shareLabel: 'of the directory still needs review or updating' },
         { metric: 'Nexa AI conversations', value: null, unavailable: true, definition: 'Conversations are not stored in a database table yet.', calculation: 'Requires a stored conversation record per chat.', source: 'No data source yet.', period },
         { metric: 'Nexa resolution rate', value: null, unavailable: true, definition: 'Needs stored conversation outcomes before it can be measured.', calculation: 'Requires an outcome flag set by the person, not by the model.', source: 'No data source yet.', period },
         { metric: 'User satisfaction score', value: null, unavailable: true, definition: 'Feedback is sent to event analytics, not to a queryable table.', calculation: 'Requires stored feedback records.', source: 'No data source yet.', period },
-        { metric: 'Job applications tracked', value: data.jobs.total, definition: 'Applications saved in the job tracker.', calculation: 'Every job application record stored.', source: 'Job tracker.', period: 'All time' },
+        { metric: 'Job applications tracked', value: data.jobs.total, definition: 'Applications saved in the job tracker.', calculation: 'Every job application record stored.', source: 'Job tracker.', period: 'All time', share: pct(data.jobs.applied + data.jobs.interviewing + data.jobs.offers, data.jobs.total), shareLabel: 'have moved past saved into applied, interviewing or offer' },
       ]
     : [];
 
@@ -139,6 +151,7 @@ export default function Analytics() {
     metric: row.metric,
     value: row.unavailable ? 'Data unavailable' : row.value,
     change: typeof row.change === 'number' ? `${row.change > 0 ? '+' : ''}${row.change}%` : '',
+    share: typeof row.share === 'number' ? `${row.share}%` : '',
     period: row.period,
     definition: row.definition,
   }));
@@ -206,7 +219,7 @@ export default function Analytics() {
         custom={custom}
         onCustom={setCustom}
         province={province}
-        onProvince={setProvince}
+        onProvince={(value) => { setProvince(value); setCity(''); }}
         city={city}
         onCity={setCity}
         rangeLabel={`Reporting period: ${rangeLabel}`}
@@ -261,6 +274,9 @@ export default function Analytics() {
                 unavailable={row.unavailable}
                 calculation={row.calculation}
                 source={row.source}
+                share={row.share}
+                shareLabel={row.shareLabel}
+                index={index}
                 accent={accentFor(index)}
               />
             ))}

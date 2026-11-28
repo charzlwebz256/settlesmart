@@ -31,6 +31,9 @@ export default function DistributionChart({ data, type = 'bar', limit = 8, onSel
   }
 
   const colorOf = (row, index) => colorForName(row.key, index);
+  // Percentages make the split readable at a glance, without doing the maths in your head.
+  const total = rows.reduce((sum, row) => sum + (Number(row.count) || 0), 0);
+  const share = (value) => (total ? Math.round((Number(value) / total) * 100) : 0);
 
   const key = (
     <div className="mt-2 flex flex-wrap gap-1.5">
@@ -51,6 +54,7 @@ export default function DistributionChart({ data, type = 'bar', limit = 8, onSel
             <span className="h-2 w-2 rounded-full" style={{ backgroundColor: colorOf(row, index) }} />
             {row.name}
             <span className="font-semibold text-foreground">{row.count}</span>
+            <span className="text-muted-foreground/80">{share(row.count)}%</span>
           </button>
         );
       })}
@@ -77,7 +81,7 @@ export default function DistributionChart({ data, type = 'bar', limit = 8, onSel
               </Pie>
               <Tooltip
                 contentStyle={{ borderRadius: 12, fontSize: 12, border: '1px solid hsl(210 15% 90%)' }}
-                formatter={(value, name) => [`${value}`, name]}
+                formatter={(value, name) => [`${value} (${share(value)}%)`, name]}
               />
             </PieChart>
           </ResponsiveContainer>
@@ -96,7 +100,7 @@ export default function DistributionChart({ data, type = 'bar', limit = 8, onSel
             <YAxis type="category" dataKey="name" width={108} tick={{ fontSize: 10 }} tickLine={false} axisLine={false} />
             <Tooltip
               contentStyle={{ borderRadius: 12, fontSize: 12, border: '1px solid hsl(210 15% 90%)' }}
-              formatter={(value, name, entry) => [`${value}`, entry?.payload?.name || name]}
+              formatter={(value, name, entry) => [`${value} (${share(value)}%)`, entry?.payload?.name || name]}
             />
             <Bar dataKey="count" radius={[0, 6, 6, 0]} onClick={(entry) => onSelect?.(entry?.key)} className={onSelect ? 'cursor-pointer' : undefined}>
               {rows.map((row, index) => (

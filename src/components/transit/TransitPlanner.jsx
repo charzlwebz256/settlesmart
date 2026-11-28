@@ -3,6 +3,7 @@ import { base44 } from '@/api/base44Client';
 import { Bike, Bus, Footprints, Fuel } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import SmartMap from '@/components/transit/SmartMap';
+import MapPinCard from '@/components/transit/MapPinCard';
 import TransitControlPanel from '@/components/transit/TransitControlPanel';
 import TransitAppPromo from '@/components/transit/TransitAppPromo';
 import LocationStatusBar from '@/components/transit/LocationStatusBar';
@@ -58,6 +59,12 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   const [clock, setClock] = useState(() => Date.now());
   const stopsCenterRef = useRef(null);
   const { city, province } = useLocation_();
+  // The map can be moved to any city in Canada, independent of the rider's GPS.
+  const [viewProvince, setViewProvince] = useState(province || '');
+  const [viewCity, setViewCity] = useState(city || '');
+  const [cityLoading, setCityLoading] = useState(false);
+  const [mapFocus, setMapFocus] = useState(null);
+  const [selectedPin, setSelectedPin] = useState(null);
 
   const {
     position,
@@ -259,6 +266,36 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     setEndInput(address || 'Dropped pin');
   };
 
+  // Bring any city in Canada onto the map, then plan from wherever the rider is.
+  const showCity = async () => {
+    if (!viewCity) return;
+    setCityLoading(true);
+    try {
+      const label = [viewCity, viewProvince, 'Canada'].filter(Boolean).join(', ');
+      const coords = await geocodeAddress(label);
+      if (!coords) return;
+      setMapFocus({ lat: coords[0], lng: coords[1], zoom: 12, id: Date.now() });
+      setSelectedPin({ type: 'city', name: viewCity, address: label, lat: coords[0], lng: coords[1] });
+    } finally {
+      setCityLoading(false);
+    }
+  };
+
+  // A tapped pin can become the destination straight from the map.
+  const applyAsDestination = (pin) => {
+    setEndCoords([pin.lat, pin.lng]);
+    setEndInput(pin.address || pin.name);
+    setShowEndSuggestions(false);
+    setSelectedPin(null);
+    getRoute({ end: [pin.lat, pin.lng] });
+  };
+
+  const pinDistance = useMemo(() => {
+    if (!selectedPin || !position) return null;
+    const metres = distanceMeters(position, { lat: selectedPin.lat, lng: selectedPin.lng });
+    return metres < 1000 ? `${Math.round(metres)} m away` : `${(metres / 1000).toFixed(1)} km away`;
+  }, [selectedPin?.lat, selectedPin?.lng, position?.lat, position?.lng]);
+
   // Pulling down on the transit page fixes the position again and re-plans the trip.
   const lastRefreshRef = useRef(refreshSignal);
   useEffect(() => {
@@ -372,10 +409,21 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
           onToggleStops={toggleStops}
           onPickDestination={pickDestination}
           onStopSelect={walkToStop}
+          onPinSelect={setSelectedPin}
+          focus={mapFocus}
           onLocate={requestOnce}
           locating={locating}
           navigating={navigating}
         />
+        {selectedPin && (
+          <MapPinCard
+            pin={selectedPin}
+            distanceLabel={pinDistance}
+            onClose={() => setSelectedPin(null)}
+            onDirections={() => applyAsDestination(selectedPin)}
+            onWalk={selectedPin.stop ? () => walkToStop(selectedPin.stop) : null}
+          />
+        )}
         <TransitAppPromo />
         <JourneyProgress
           navigating={navigating}
@@ -441,6 +489,13 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
             onSelectOption={setSelectedOption}
             onStartNavigation={startNavigation}
             navigating={navigating}
+            viewProvince={viewProvince}
+            viewCity={viewCity}
+            onViewProvince={(value) => { setViewProvince(value); setViewCity(''); }}
+            onViewCity={setViewCity}
+            onShowCity={showCity}
+            cityLoading={cityLoading}
+            viewingCity={selectedPin?.type === 'city' ? selectedPin.name : ''}
           />
 
           <LocationStatusBar
