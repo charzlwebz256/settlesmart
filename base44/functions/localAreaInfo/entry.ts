@@ -1,29 +1,6 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
-import { secrets } from 'base44:runtime';
 import { cleanText, safeUrl } from '../../shared/safeUrl.ts';
 import { planRoute } from '../../shared/routing.ts';
-import { callerIp, hashIp } from '../../shared/clientIp.ts';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-const GOOGLE_LOOKUPS_PER_IP_PER_DAY = 40;
-const GOOGLE_LOOKUPS_PER_DAY = 3000;
-
-// Google reverse geocoding is billed per call, so each caller and the app as a
-// whole get a daily allowance. Past it the free geocoder still answers.
-async function claimGoogleLookup(base44, req) {
-  const ipHash = await hashIp(callerIp(req));
-  const since = new Date(Date.now() - DAY_MS).toISOString();
-  const checks = [
-    { query: { ip_hash: ipHash, created_date: { $gte: since } }, limit: GOOGLE_LOOKUPS_PER_IP_PER_DAY },
-    { query: { created_date: { $gte: since } }, limit: GOOGLE_LOOKUPS_PER_DAY },
-  ];
-  for (const check of checks) {
-    const used = await base44.asServiceRole.entities.GeocodeCall.filter(check.query, { limit: check.limit });
-    if ((used?.items?.length || 0) >= check.limit) return false;
-  }
-  await base44.asServiceRole.entities.GeocodeCall.create({ ip_hash: ipHash });
-  return true;
-}
 
 const PLACES_SCHEMA = {
   type: 'object',
@@ -211,59 +188,33 @@ For each return: name, category (food_bank/clinic/settlement/community), address
       let city = '';
       let province = '';
 
-      // Google's geocoder returns the postal code for the exact block, which the
-      // free geocoder often leaves out outside the big cities.
-      const key = secrets.get('GOOGLE_MAPS_API_KEY');
-      const useGoogle = key ? await claimGoogleLookup(base44, req) : false;
-      if (useGoogle) {
-        try {
-          const gres = await fetch(
-            `https://maps.googleapis.com/maps/api/geocode/json?latlng=${latitude},${longitude}&region=ca&key=${encodeURIComponent(key)}`,
-            { signal: AbortSignal.timeout(8000) }
-          );
-          const gdata = await gres.json().catch(() => null);
-          const found = gdata?.results?.[0];
-          if (found) {
-            address = cleanText(found.formatted_address, 200);
-            (found.address_components || []).forEach((component) => {
-              const types = component.types || [];
-              if (!postal && types.includes('postal_code')) postal = component.long_name;
-              if (!city && types.some((type) => ['locality', 'postal_town', 'administrative_area_level_3'].includes(type))) {
-                city = component.long_name;
-              }
-              if (!province && types.includes('administrative_area_level_1')) province = component.long_name;
-            });
-          }
-        } catch (_e) {
-          // Fall through to the free geocoder.
-        }
-      }
-
-      if (!address || !postal) {
-        const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1&accept-language=en`;
-        const response = await fetch(url, {
-          headers: { 'User-Agent': 'SettleSmart/1.0 (newcomer settlement app)', 'Accept': 'application/json' },
-        });
-        if (response.ok) {
-          const data = await response.json().catch(() => null);
-          const parts = data?.address || {};
-          const street = [parts.house_number, parts.road].filter(Boolean).join(' ');
-          const locality = parts.city || parts.town || parts.village || parts.hamlet || parts.suburb || '';
-          const joined = [street, locality, parts.state || parts.province || '', parts.postcode || '']
-            .map((part) => String(part || '').trim())
-            .filter(Boolean)
-            .join(', ');
-          const fallback = String(data?.display_name || '')
-            .split(',')
-            .map((part) => part.trim())
-            .filter(Boolean)
-            .slice(0, 3)
-            .join(', ');
-          if (!address) address = cleanText(joined || fallback, 200);
-          if (!postal && parts.postcode) postal = cleanText(parts.postcode, 12);
-          if (!city && locality) city = cleanText(locality, 80);
-          if (!province && (parts.state || parts.province)) province = cleanText(parts.state || parts.province, 80);
-        }
+      // Reverse geocoding runs only on the free OpenStreetMap geocoder. No Google
+      // key is read here on purpose: the one Google key the app holds is the
+      // browser map key, which every visitor receives, so it must never be able
+      // to bill the app's Google account.
+      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1&accept-language=en`;
+      const response = await fetch(url, {
+        headers: { 'User-Agent': 'SettleSmart/1.0 (newcomer settlement app)', 'Accept': 'application/json' },
+      });
+      if (response.ok) {
+        const data = await response.json().catch(() => null);
+        const parts = data?.address || {};
+        const street = [parts.house_number, parts.road].filter(Boolean).join(' ');
+        const locality = parts.city || parts.town || parts.village || parts.hamlet || parts.suburb || '';
+        const joined = [street, locality, parts.state || parts.province || '', parts.postcode || '']
+          .map((part) => String(part || '').trim())
+          .filter(Boolean)
+          .join(', ');
+        const fallback = String(data?.display_name || '')
+          .split(',')
+          .map((part) => part.trim())
+          .filter(Boolean)
+          .slice(0, 3)
+          .join(', ');
+        address = cleanText(joined || fallback, 200);
+        if (parts.postcode) postal = cleanText(parts.postcode, 12);
+        if (locality) city = cleanText(locality, 80);
+        if (parts.state || parts.province) province = cleanText(parts.state || parts.province, 80);
       }
 
       return Response.json({
