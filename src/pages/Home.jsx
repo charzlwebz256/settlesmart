@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
-import WelcomeBanner from '../components/home/WelcomeBanner';
-import GuestGreeting from '../components/home/GuestGreeting';
+import HomeHero from '../components/home/HomeHero';
 import QuickAccessGrid from '../components/home/QuickAccessGrid';
 import InfoBanner from '../components/home/InfoBanner';
 import First30DaysBanner from '../components/home/First30DaysBanner';
@@ -48,7 +47,9 @@ export default function Home() {
   return (
     <div className="pb-8">
       <OnboardingWalkthrough />
-      {!isAuthenticated && <LocationBanner city={city} province={province} isDetecting={isDetecting} />}
+      {!isDetecting && !city && !province && (
+        <LocationBanner city={city} province={province} isDetecting={isDetecting} />
+      )}
       {!hasProfile && <OnboardingNudge />}
 
       {showWizard ? (
@@ -57,15 +58,14 @@ export default function Home() {
         </div>
       ) : (
         <>
-          {isAuthenticated ? (
-            <WelcomeBanner user={user} profile={profile} city={city} province={province} />
-          ) : (
-            <GuestGreeting
-              onStartWizard={() => requireAuth(() => setShowWizard(true))}
-              city={city}
-              province={province}
-            />
-          )}
+          <HomeHero
+            user={user}
+            profile={profile}
+            city={city}
+            province={province}
+            hasProfile={hasProfile}
+            onStartWizard={() => requireAuth(() => setShowWizard(true))}
+          />
           {hasProfile && (
             <>
               <NotificationCenter />

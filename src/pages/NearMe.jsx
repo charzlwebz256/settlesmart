@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { useCityDetection } from '@/hooks/useCityDetection';
 import { safeHref } from '@/lib/safeUrl';
+import LocationPicker from '@/components/location/LocationPicker';
 
 const CATEGORY_CONFIG = {
   food_bank: { label: 'Food Banks', emoji: '🍎', color: 'bg-orange-500/10 text-orange-700 border-orange-200' },
@@ -25,6 +26,7 @@ export default function NearMe() {
   const [loading, setLoading] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState('all');
+  const [showPicker, setShowPicker] = useState(false);
 
   useEffect(() => {
     if (!cityLoading && city) fetchPlaces(city);
@@ -55,15 +57,32 @@ export default function NearMe() {
         </h1>
         <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
           {cityLoading ? (
-            <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Detecting location...</>
-          ) : (
+            <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading your saved location...</>
+          ) : city ? (
             <>
               <MapPin className="w-3.5 h-3.5 text-primary" />
               Nearby services in <span className="font-medium text-foreground">{city}{province ? `, ${province}` : ''}</span>
+              <button
+                onClick={() => setShowPicker(v => !v)}
+                className="ml-2 text-[11px] font-semibold text-primary/80 hover:text-primary"
+              >
+                {showPicker ? 'Close' : 'Change'}
+              </button>
+            </>
+          ) : (
+            <>
+              <MapPin className="w-3.5 h-3.5 text-primary" />
+              Choose your Canadian city to see what is nearby
             </>
           )}
         </div>
       </div>
+
+      {(showPicker || (!cityLoading && !city)) && (
+        <div className="mb-4 rounded-2xl border border-border/60 bg-card p-4">
+          <LocationPicker onDone={() => setShowPicker(false)} />
+        </div>
+      )}
 
       {/* Category Tabs */}
       <div className="flex gap-2 overflow-x-auto pb-2 mb-4 scrollbar-hide">
@@ -105,8 +124,12 @@ export default function NearMe() {
       {!loading && !loaded && (
         <div className="text-center py-16">
           <div className="text-5xl mb-4">📍</div>
-          <h3 className="font-heading font-bold text-lg mb-2">Waiting for location</h3>
-          <p className="text-muted-foreground text-sm mb-4">Allow location or wait for detection to find nearby services</p>
+          <h3 className="font-heading font-bold text-lg mb-2">{city ? 'Ready when you are' : 'Choose your city'}</h3>
+          <p className="text-muted-foreground text-sm mb-4">
+            {city
+              ? 'Search this city for food banks, clinics, settlement agencies and community centres.'
+              : 'Enter your province and city above. Services are listed for Canada only.'}
+          </p>
           {city && (
             <Button onClick={() => fetchPlaces()} className="rounded-xl gap-2 bg-primary">
               <Navigation className="w-4 h-4" /> Find Services in {city}

@@ -160,18 +160,29 @@ For each return: name, category (food_bank/clinic/settlement/community), address
         return Response.json({ error: 'Valid coordinates are required.' }, { status: 400 });
       }
 
-      const result = await llm({
-        prompt: `Given latitude ${latitude} and longitude ${longitude} in Canada, determine the nearest city and province. Return JSON with city (string) and province (string, full name e.g. "Ontario") fields only.`,
-        add_context_from_internet: true,
-        response_json_schema: {
-          type: 'object',
-          properties: { city: { type: 'string' }, province: { type: 'string' } },
-        },
+      // The country is read from the geocoder, never assumed. A coordinate pair
+      // outside Canada comes back as in_canada: false instead of being mapped to
+      // a Canadian city, which is how a visitor ends up seeing another country's
+      // services.
+      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&zoom=10&addressdetails=1&accept-language=en`;
+      const response = await fetch(url, {
+        headers: { 'User-Agent': 'SettleSmart/1.0 (newcomer settlement app)', 'Accept': 'application/json' },
+        signal: AbortSignal.timeout(8000),
       });
+      if (!response.ok) {
+        return Response.json({ error: 'Could not look up that location.' }, { status: 502 });
+      }
+      const data = await response.json().catch(() => null);
+      const parts = data?.address || {};
+      const countryCode = String(parts.country_code || '').toLowerCase();
+      const city = parts.city || parts.town || parts.village || parts.municipality || parts.county || '';
 
       return Response.json({
-        city: cleanText(result?.city, 80),
-        province: cleanText(result?.province, 80),
+        in_canada: countryCode === 'ca',
+        country_code: countryCode,
+        country: cleanText(parts.country, 80),
+        city: cleanText(city, 80),
+        province: cleanText(parts.state || parts.province, 80),
       });
     }
 
@@ -187,6 +198,7 @@ For each return: name, category (food_bank/clinic/settlement/community), address
       let postal = '';
       let city = '';
       let province = '';
+      let countryCode = '';
 
       // Reverse geocoding runs only on the free OpenStreetMap geocoder. No Google
       // key is read here on purpose: the one Google key the app holds is the
@@ -199,6 +211,7 @@ For each return: name, category (food_bank/clinic/settlement/community), address
       if (response.ok) {
         const data = await response.json().catch(() => null);
         const parts = data?.address || {};
+        countryCode = String(parts.country_code || '').toLowerCase();
         const street = [parts.house_number, parts.road].filter(Boolean).join(' ');
         const locality = parts.city || parts.town || parts.village || parts.hamlet || parts.suburb || '';
         const joined = [street, locality, parts.state || parts.province || '', parts.postcode || '']
@@ -222,6 +235,10 @@ For each return: name, category (food_bank/clinic/settlement/community), address
         postal_code: postal || '',
         city: city || '',
         province: province || '',
+        // The caller must check this before showing an address as the rider's
+        // own location: a point outside Canada is not a usable Canadian address.
+        in_canada: countryCode === 'ca',
+        country_code: countryCode,
       });
     }
 

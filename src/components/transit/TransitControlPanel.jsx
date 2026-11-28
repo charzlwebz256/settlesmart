@@ -35,6 +35,7 @@ export default function TransitControlPanel({
   resolvingAddress,
   locationError,
   hasPosition,
+  locationConfirmed,
   onLocate,
   onUseMyLocation,
   routeData,
@@ -67,6 +68,7 @@ export default function TransitControlPanel({
         resolving={resolvingAddress}
         error={locationError}
         hasPosition={hasPosition}
+        confirmed={locationConfirmed}
         onLocate={onLocate}
       />
 

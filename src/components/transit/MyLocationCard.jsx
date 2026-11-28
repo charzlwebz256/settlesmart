@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 import { formatAccuracy } from '@/lib/geo';
 
 // Shows the address the GPS resolved, and asks the browser for location access.
-export default function MyLocationCard({ address, postalCode, accuracy, locating, resolving, error, hasPosition, onLocate }) {
+export default function MyLocationCard({ address, postalCode, accuracy, locating, resolving, error, hasPosition, confirmed, onLocate }) {
   return (
     <section className="rounded-2xl border border-border/60 bg-card p-3">
       <div className="flex items-start gap-2">
@@ -49,14 +49,28 @@ export default function MyLocationCard({ address, postalCode, accuracy, locating
         </>
       )}
 
-      <div className="mt-2 flex items-center gap-1.5 text-[11px] text-muted-foreground">
-        <span className={cn('inline-flex items-center gap-1', hasPosition && 'text-green-600 font-semibold')}>
-          <span className={cn('w-1.5 h-1.5 rounded-full', hasPosition ? 'bg-green-500 animate-pulse' : 'bg-muted-foreground/40')} />
-          {hasPosition ? (accuracy ? `GPS active · ±${formatAccuracy(accuracy)}` : 'GPS active') : 'GPS off'}
+      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+        <span
+          className={cn(
+            'inline-flex items-center gap-1',
+            hasPosition && (confirmed ? 'text-green-600 font-semibold' : 'text-amber-600 font-semibold')
+          )}
+        >
+          <span className={cn('w-1.5 h-1.5 rounded-full', hasPosition ? (confirmed ? 'bg-green-500 animate-pulse' : 'bg-amber-500') : 'bg-muted-foreground/40')} />
+          {!hasPosition
+            ? 'GPS off'
+            : confirmed
+              ? (accuracy ? `GPS confirmed · ±${formatAccuracy(accuracy)}` : 'GPS confirmed')
+              : `Approximate · ±${formatAccuracy(accuracy)}, not confirmed`}
         </span>
         {hasPosition && postalCode && <span className="truncate font-semibold text-foreground">· {postalCode}</span>}
-        {hasPosition && <span className="truncate">· used as your starting point</span>}
+        {hasPosition && confirmed && <span className="truncate">· used as your starting point</span>}
       </div>
+      {hasPosition && !confirmed && (
+        <p className="mt-1.5 text-[10px] leading-snug text-amber-700">
+          This fix is too rough to confirm. Type your address in Starting point for exact directions.
+        </p>
+      )}
 
       {error && <p className="mt-2 text-[11px] text-destructive leading-snug">{error}</p>}
     </section>

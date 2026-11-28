@@ -24,10 +24,26 @@ export function bearingBetween(a, b) {
   return (toDeg(Math.atan2(y, x)) + 360) % 360;
 }
 
-// Reported accuracy at 1 m resolution (one decimal below 10 m).
+// Reported accuracy at 1 m resolution (one decimal below 10 m), in km once a
+// reading is too rough to describe in metres.
 export function formatAccuracy(meters) {
   if (!Number.isFinite(meters)) return '';
+  if (meters >= 1000) return `${(meters / 1000).toFixed(meters >= 10000 ? 0 : 1)} km`;
   return meters < 10 ? `${meters.toFixed(1)} m` : `${Math.round(meters)} m`;
+}
+
+// Rough bounding box for Canada, coasts and far north included. Anything outside
+// it is not a usable location for a Canadian service directory.
+const CANADA_BOUNDS = { minLat: 41.6, maxLat: 83.2, minLng: -141.1, maxLng: -52.6 };
+
+export function isInCanada(point) {
+  if (!point || !Number.isFinite(point.lat) || !Number.isFinite(point.lng)) return false;
+  return (
+    point.lat >= CANADA_BOUNDS.minLat &&
+    point.lat <= CANADA_BOUNDS.maxLat &&
+    point.lng >= CANADA_BOUNDS.minLng &&
+    point.lng <= CANADA_BOUNDS.maxLng
+  );
 }
 
 export function formatDistance(meters) {

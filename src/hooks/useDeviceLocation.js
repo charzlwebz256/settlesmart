@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { bearingBetween, distanceMeters } from '@/lib/geo';
+import { bearingBetween, distanceMeters, isInCanada } from '@/lib/geo';
 
 // A fix older than this is not worth drawing.
 const STALE_MS = 30000;
 // A single reading this rough is discarded once we already have a usable one.
 const MAX_ACCURACY_M = 500;
+// Rough is fine to keep as a pointer, but beyond this it is a network guess
+// (a desktop without GPS reports accuracy in the thousands of kilometres), not
+// a location. Those are refused instead of being shown as your position.
+const MAX_USABLE_ACCURACY_M = 2000;
+// Only a fix this tight is presented as a confirmed position.
+const CONFIRMED_ACCURACY_M = 500;
 // Anything implying a faster move than this over land is a bad fix, not travel.
 const MAX_SPEED_MPS = 90;
 
@@ -30,6 +36,7 @@ export function useDeviceLocation({ autoStart = true } = {}) {
   const [lastFixAt, setLastFixAt] = useState(null);
   const [status, setStatus] = useState('idle');
   const [error, setError] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
 
   const watchRef = useRef(null);
   const lastFixRef = useRef(null);
@@ -43,6 +50,22 @@ export function useDeviceLocation({ autoStart = true } = {}) {
     const reportedAccuracy = Number.isFinite(coords.accuracy) ? coords.accuracy : null;
     const next = { lat: coords.latitude, lng: coords.longitude };
     const previous = lastFixRef.current;
+
+    // Validate the fix before anything uses it: a coordinate outside Canada, or
+    // an accuracy so rough it is only a network estimate, never becomes the
+    // visitor's position and is never shown as confirmed.
+    if (!isInCanada(next)) {
+      setStatus('outside');
+      setError('Your device reports a location outside Canada, so it cannot be used for Canadian services. Enter your address or postal code instead.');
+      setConfirmed(false);
+      return;
+    }
+    if (reportedAccuracy == null || reportedAccuracy > MAX_USABLE_ACCURACY_M) {
+      setStatus('imprecise');
+      setError('Your device could not give a precise fix, so this location is not used. Enter your address or postal code for exact directions.');
+      setConfirmed(false);
+      return;
+    }
 
     if (previous) {
       if (reportedAccuracy != null && reportedAccuracy > MAX_ACCURACY_M) return;
@@ -90,6 +113,7 @@ export function useDeviceLocation({ autoStart = true } = {}) {
     setLastFixAt(timestamp);
     setError('');
     setStatus('tracking');
+    setConfirmed(reportedAccuracy <= CONFIRMED_ACCURACY_M);
   }, []);
 
   const handleError = useCallback((err) => {
@@ -155,6 +179,7 @@ export function useDeviceLocation({ autoStart = true } = {}) {
     lastFixAt,
     status,
     error,
+    confirmed,
     locating: status === 'locating',
     tracking: status === 'tracking',
     start,

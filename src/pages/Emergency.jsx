@@ -122,6 +122,9 @@ export default function Emergency() {
           Emergency Support
         </h1>
         <p className="text-muted-foreground text-sm">Crisis hotlines, shelters, legal aid and immediate support for newcomers</p>
+        <p className="text-[11px] text-muted-foreground/80 mt-1">
+          Canadian services only · reviewed November 2026 · 911 needs no account and no sign-in
+        </p>
       </div>
 
       {/* Emergency Numbers */}
@@ -168,10 +171,14 @@ export default function Emergency() {
         </h2>
         <p className="text-xs text-muted-foreground mb-4">
           {activeProvince
-            ? `Showing shelter navigation for ${activeProvince}.`
-            : 'Select your province in Regional Resources below for local shelter help.'}
+            ? `Your provincial line is shown first for ${activeProvince}, followed by national directories that cover every province.`
+            : 'Pick your province in Regional Resources below to get the provincial shelter line. The national directories cover all of Canada.'}
         </p>
         <LinkList items={[local211, ...SHELTERS]} />
+        <p className="mt-3 text-[11px] text-muted-foreground leading-snug">
+          Every listing on this page is a Canadian service. If a shelter is full, call 211: they will find the
+          nearest bed that is open tonight.
+        </p>
       </div>
 
       {/* Government contacts (not emergency) */}

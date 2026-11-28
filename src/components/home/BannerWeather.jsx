@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Loader2, LocateFixed } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { weatherInfo } from '@/lib/weatherCodes';
 
 // Fallback coordinates for the main Canadian cities.
@@ -18,17 +18,6 @@ const CITY_COORDS = {
 
 const DEFAULT_COORDS = CITY_COORDS.edmonton;
 
-function gpsCoords() {
-  return new Promise((resolve) => {
-    if (!navigator.geolocation) return resolve(null);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => resolve([pos.coords.latitude, pos.coords.longitude]),
-      () => resolve(null),
-      { timeout: 8000, maximumAge: 10 * 60 * 1000 }
-    );
-  });
-}
-
 async function cityCoords(city, province) {
   if (!city) return DEFAULT_COORDS;
   const query = province ? `${city}, ${province}, Canada` : `${city}, Canada`;
@@ -45,17 +34,16 @@ async function cityCoords(city, province) {
   return CITY_COORDS[city.toLowerCase()] || DEFAULT_COORDS;
 }
 
-// Live weather for the visitor's own position, used inside the welcome banner.
+// Live weather for the city the visitor chose. It never uses GPS: a weather
+// lookup must not decide which country the visitor is in.
 export default function BannerWeather({ city, province }) {
   const [weather, setWeather] = useState(null);
-  const [usingGps, setUsingGps] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
 
     (async () => {
-      const gps = await gpsCoords();
-      const coords = gps || (await cityCoords(city, province));
+      const coords = await cityCoords(city, province);
       if (cancelled) return;
 
       try {
@@ -65,7 +53,6 @@ export default function BannerWeather({ city, province }) {
         );
         const data = await res.json();
         if (cancelled || !data.current) return;
-        setUsingGps(!!gps);
         setWeather({
           temp: Math.round(data.current.temperature_2m),
           feels: Math.round(data.current.apparent_temperature),
@@ -99,7 +86,6 @@ export default function BannerWeather({ city, province }) {
       {weather.high != null && (
         <span className="text-muted-foreground">· H {weather.high}° L {weather.low}°</span>
       )}
-      {usingGps && <LocateFixed className="w-3 h-3 text-primary" />}
     </span>
   );
 }

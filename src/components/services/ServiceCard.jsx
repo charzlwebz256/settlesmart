@@ -141,6 +141,18 @@ export default function ServiceCard({ service, onSave, saved, onOpen }) {
           )}
         </div>
 
+        {/* Country and last verification, so a listing never looks freshly checked when it is not */}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-muted-foreground border-t border-border/40 pt-2.5">
+          <span className="inline-flex items-center gap-1">
+            <MapPin className="w-2.5 h-2.5" /> Canada{service.province ? ` · ${service.province}` : ''}
+          </span>
+          <span className="ml-auto">
+            {service.verified_at
+              ? `Last verified ${new Date(service.verified_at).toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' })}`
+              : 'Verification pending'}
+          </span>
+        </div>
+
         {/* Contact */}
         {(service.phone || service.email) && (
           <div className="space-y-1 text-xs text-muted-foreground">

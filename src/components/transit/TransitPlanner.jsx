@@ -65,6 +65,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     status,
     error: locationError,
     locating,
+    confirmed: locationConfirmed,
     requestOnce,
   } = useDeviceLocation({ autoStart: autoLocate || !embedded });
 
@@ -104,6 +105,9 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     reverseAddress([position.lat, position.lng])
       .then((place) => {
         if (!alive || !place?.address) return;
+        // A point outside Canada is not a Canadian address: never present it as
+        // the rider's location.
+        if (place.in_canada === false) return;
         setMyAddress(place.address);
         setMyPostal(place.postal_code || '');
         if (!startLockedRef.current) {
@@ -415,6 +419,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
             resolvingAddress={resolvingAddress}
             locationError={locationError || error}
             hasPosition={Boolean(position)}
+            locationConfirmed={locationConfirmed}
             onLocate={requestOnce}
             onUseMyLocation={useMyLocation}
             routeData={activeRoute}

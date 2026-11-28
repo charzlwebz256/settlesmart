@@ -8,6 +8,10 @@ const LocationContext = createContext({
   setLocation: () => {},
 });
 
+// The service directory is Canadian by definition, so the country is never
+// inferred. The location comes from the visitor's own choice, or from the
+// province and city they saved during onboarding, never from a GPS or IP lookup
+// that could put a Canadian newcomer in another country's resources.
 export function LocationProvider({ children }) {
   const [city, setCity] = useState(() => localStorage.getItem('ss_city') || null);
   const [province, setProvince] = useState(() => localStorage.getItem('ss_province') || null);
@@ -21,26 +25,29 @@ export function LocationProvider({ children }) {
   };
 
   useEffect(() => {
-    // Only auto-detect if we have no saved location
+    // Nothing saved yet: use the province and city from the visitor's own
+    // onboarding profile, if they have one.
     if (city && province) return;
-    if (!('geolocation' in navigator)) return;
+    let cancelled = false;
 
-    setIsDetecting(true);
-    navigator.geolocation.getCurrentPosition(
-      async (position) => {
-        const { latitude, longitude } = position.coords;
-        const { data: result } = await base44.functions.invoke('localAreaInfo', {
-          action: 'reverse_geocode',
-          latitude,
-          longitude,
-        });
-        if (result?.city && result?.province) {
-          setLocation(result.city, result.province);
+    (async () => {
+      setIsDetecting(true);
+      try {
+        const user = await base44.auth.me();
+        if (!user) return;
+        const results = await base44.entities.UserProfile.filter({ created_by_id: user.id }, '-updated_date');
+        const profile = results?.[0];
+        if (!cancelled && profile?.city && profile?.province) {
+          setLocation(profile.city, profile.province);
         }
-        setIsDetecting(false);
-      },
-      () => setIsDetecting(false)
-    );
+      } catch (_error) {
+        // Signed out or no profile: the visitor chooses their city instead.
+      } finally {
+        if (!cancelled) setIsDetecting(false);
+      }
+    })();
+
+    return () => { cancelled = true; };
   }, []);
 
   return (
