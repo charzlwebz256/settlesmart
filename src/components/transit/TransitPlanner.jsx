@@ -13,6 +13,7 @@ import { useDeviceLocation } from '@/hooks/useDeviceLocation';
 import { useDeviceOrientation } from '@/hooks/useDeviceOrientation';
 import useVoiceGuidance from '@/hooks/useVoiceGuidance';
 import { useNearbyStops } from '@/hooks/useNearbyStops';
+import { useLocation_ } from '@/lib/LocationContext';
 import { accuracyBand, distanceMeters } from '@/lib/geo';
 import { buildTrack, buildGuidance } from '@/lib/navigation';
 import { formatMinutes } from '@/lib/duration';
@@ -56,6 +57,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   const [navigating, setNavigating] = useState(false);
   const [clock, setClock] = useState(() => Date.now());
   const stopsCenterRef = useRef(null);
+  const { city, province } = useLocation_();
 
   const {
     position,
@@ -169,7 +171,15 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
       setSuggestions([]);
       return;
     }
-    const { data } = await base44.functions.invoke('localAreaInfo', { action: 'place_lookup', query });
+    // The rider's own city, province and live position travel with the search, so
+    // the closest real places come back first instead of a same-named place elsewhere.
+    const { data } = await base44.functions.invoke('localAreaInfo', {
+      action: 'place_lookup',
+      query,
+      city,
+      province,
+      near: position ? [position.lat, position.lng] : undefined,
+    });
     setSuggestions(data?.places || []);
     setShow(true);
   };

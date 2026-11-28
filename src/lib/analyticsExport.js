@@ -1,4 +1,5 @@
 import jsPDF from 'jspdf';
+import html2canvas from 'html2canvas';
 
 function download(blob, filename) {
   const url = URL.createObjectURL(blob);
@@ -26,6 +27,44 @@ export function exportCsv(rows, rangeLabel) {
     )
     .join('\r\n');
   download(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' }), `settlesmart-analytics-${rangeLabel}.csv`);
+}
+
+// Renders each on-screen chart to an image and lays them out one per page,
+// with its title and the key that explains the colours.
+export async function exportChartsPdf(charts, rangeLabel) {
+  const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+  let first = true;
+
+  for (const chart of charts) {
+    if (!chart.element) continue;
+    const canvas = await html2canvas(chart.element, { backgroundColor: '#ffffff', scale: 2 });
+    const dataUrl = canvas.toDataURL('image/png');
+
+    if (!first) doc.addPage();
+    first = false;
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(15);
+    doc.setTextColor(20);
+    doc.text(String(chart.title), 40, 52);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(110);
+    doc.text(`Reporting period: ${rangeLabel}`, 40, 68);
+
+    const width = 515;
+    const ratio = canvas.height / canvas.width;
+    const height = Math.min(width * ratio, 500);
+    doc.addImage(dataUrl, 'PNG', 40, 84, width, height);
+
+    doc.setFontSize(8);
+    doc.setTextColor(130);
+    const legend = doc.splitTextToSize(String(chart.legend || ''), width);
+    doc.text(legend, 40, 84 + height + 14);
+  }
+
+  doc.save(`settlesmart-charts-${new Date().toISOString().slice(0, 10)}.pdf`);
 }
 
 export function exportPdf(rows, rangeLabel) {

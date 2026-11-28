@@ -1,15 +1,28 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/lib/AuthContext';
 import { useAnalyticsData } from '@/hooks/useAnalyticsData';
 import AnalyticsControls from '@/components/analytics/AnalyticsControls';
 import KpiCard from '@/components/analytics/KpiCard';
 import TrendChart from '@/components/analytics/TrendChart';
 import DistributionChart from '@/components/analytics/DistributionChart';
-import { exportCsv, exportPdf } from '@/lib/analyticsExport';
-import { AlertTriangle, BarChart3, Loader2, Lock, RotateCcw } from 'lucide-react';
+import { exportCsv, exportPdf, exportChartsPdf } from '@/lib/analyticsExport';
+import { colorForName } from '@/lib/chartColors';
+import { AlertTriangle, BarChart3, Lock, RotateCcw, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 const DAY = 24 * 60 * 60 * 1000;
+
+const CHART_DEFS = [
+  { key: 'registrations', title: 'New registrations per day', legend: 'Teal area: accounts created on each day of the selected period.' },
+  { key: 'visits', title: 'Page visits per day', legend: 'Blue area: pages opened on each day of the selected period.' },
+  { key: 'usersByProvince', title: 'Users by province', legend: 'Each province keeps its own colour across every chart. Tap a name to filter the dashboard.' },
+  { key: 'usersByCity', title: 'Users by city', legend: 'Each city has its own colour. Tap a city to filter the dashboard to it.' },
+  { key: 'status', title: 'Directory verification status', legend: 'Verified, needs review, inactive and pending records, each in its own colour.' },
+  { key: 'resourcesByProvince', title: 'Resources by province', legend: 'Directory records per province, coloured by province.' },
+  { key: 'categories', title: 'Settlement steps by category', legend: 'Number of checklist steps stored in each settlement category.' },
+  { key: 'tasks', title: 'Completed versus pending steps', legend: 'Green: completed. Amber: still pending.' },
+  { key: 'jobs', title: 'Job applications by status', legend: 'Applications tracked in the job tracker, by their current status.' },
+];
 
 function resolveRange(rangeId, custom) {
   const end = new Date();
@@ -78,6 +91,8 @@ export default function Analytics() {
   const [custom, setCustom] = useState({ from: '', to: '' });
   const [province, setProvince] = useState('');
   const [city, setCity] = useState('');
+  const [exportingCharts, setExportingCharts] = useState(false);
+  const chartEls = useRef({});
 
   const range = useMemo(() => resolveRange(rangeId, custom), [rangeId, custom]);
   const rangeLabel = rangeLabelOf(range);
@@ -94,25 +109,29 @@ export default function Analytics() {
 
   const provinceRows = (data?.users.byProvince || []).filter((row) => locationMatch(row.name));
   const cityRows = (data?.users.byCity || []).filter((row) => locationMatch(row.name));
+  const resourceProvinceRows = (data?.resources.byProvince || []).filter((row) => locationMatch(row.name));
+
+  const provinceTabs = data?.users.byProvince || [];
+  const cityTabs = (data?.users.byCity || []).slice(0, 6);
 
   const kpis = data
     ? [
-        { metric: 'Total registered users', value: data.users.total, change: data.users.growth, definition: 'Accounts stored on the platform.', period },
-        { metric: 'Monthly active users', value: data.activity.mau, definition: 'Signed-in people who opened a page in the last 30 days.', period: 'Last 30 days' },
-        { metric: 'Daily active users', value: data.activity.dau, definition: 'Signed-in people who opened a page in the last 24 hours.', period: 'Last 24 hours' },
-        { metric: 'New registrations', value: data.users.newInRange, change: data.users.growth, definition: 'Accounts created in the selected period.', period },
-        { metric: 'User retention rate', value: data.users.retention === null ? 'Data unavailable' : `${data.users.retention}%`, definition: 'Active users who were also active in the previous equal period.', period },
-        { metric: 'User growth rate', value: data.users.growth === null ? 'Data unavailable' : `${data.users.growth}%`, definition: 'Change in new registrations against the previous equal period.', period },
-        { metric: 'Total settlement tasks', value: data.settlement.total, definition: 'Checklist steps created by newcomers.', period: 'All time' },
-        { metric: 'Completed settlement tasks', value: data.settlement.completed, definition: 'Checklist steps marked complete.', period: 'All time' },
-        { metric: 'Checklist completion rate', value: data.settlement.rate === null ? 'Data unavailable' : `${data.settlement.rate}%`, definition: 'Completed steps divided by all steps created.', period: 'All time' },
-        { metric: 'Total resources listed', value: data.resources.total, definition: 'Directory records in the database.', period: 'All time' },
-        { metric: 'Verified resources', value: data.resources.verified, definition: 'Records whose status is verified against an official source.', period: 'All time' },
-        { metric: 'Unverified or expired resources', value: data.resources.unverified, definition: 'Records pending, due for review, needing correction or inactive.', period: 'All time' },
-        { metric: 'Nexa AI conversations', value: null, unavailable: true, definition: 'Conversations are not stored in a database table yet.', period },
-        { metric: 'Nexa resolution rate', value: null, unavailable: true, definition: 'Needs stored conversation outcomes before it can be measured.', period },
-        { metric: 'User satisfaction score', value: null, unavailable: true, definition: 'Feedback is sent to event analytics, not to a queryable table.', period },
-        { metric: 'Job applications tracked', value: data.jobs.total, definition: 'Applications saved in the job tracker.', period: 'All time' },
+        { metric: 'Total registered users', value: data.users.total, change: data.users.growth, definition: 'Accounts stored on the platform.', calculation: 'Every user account in the database, counted once.', source: 'User accounts.', period },
+        { metric: 'Monthly active users', value: data.activity.mau, definition: 'Signed-in people who opened a page in the last 30 days.', calculation: 'Distinct account IDs among stored page visits in the last 30 days.', source: 'Page visit records.', period: 'Last 30 days' },
+        { metric: 'Daily active users', value: data.activity.dau, definition: 'Signed-in people who opened a page in the last 24 hours.', calculation: 'Distinct account IDs among stored page visits in the last 24 hours.', source: 'Page visit records.', period: 'Last 24 hours' },
+        { metric: 'New registrations', value: data.users.newInRange, change: data.users.growth, definition: 'Accounts created in the selected period.', calculation: 'Accounts whose creation date falls inside the period, compared with the previous equal period.', source: 'User accounts.', period },
+        { metric: 'User retention rate', value: data.users.retention === null ? 'Data unavailable' : `${data.users.retention}%`, definition: 'Active users who were also active in the previous equal period.', calculation: 'Retained active users divided by the previous period active users.', source: 'Page visit records.', period },
+        { metric: 'User growth rate', value: data.users.growth === null ? 'Data unavailable' : `${data.users.growth}%`, definition: 'Change in new registrations against the previous equal period.', calculation: '(This period registrations − previous period) ÷ previous period × 100.', source: 'User accounts.', period },
+        { metric: 'Total settlement tasks', value: data.settlement.total, definition: 'Checklist steps created by newcomers.', calculation: 'Every checklist record stored, across all accounts.', source: 'Checklist records.', period: 'All time' },
+        { metric: 'Completed settlement tasks', value: data.settlement.completed, definition: 'Checklist steps marked complete.', calculation: 'Checklist records whose completed flag is on.', source: 'Checklist records.', period: 'All time' },
+        { metric: 'Checklist completion rate', value: data.settlement.rate === null ? 'Data unavailable' : `${data.settlement.rate}%`, definition: 'Completed steps divided by all steps created.', calculation: 'Completed steps ÷ all steps × 100.', source: 'Checklist records.', period: 'All time' },
+        { metric: 'Total resources listed', value: data.resources.total, definition: 'Directory records in the database.', calculation: 'Every service record stored.', source: 'Service directory.', period: 'All time' },
+        { metric: 'Verified resources', value: data.resources.verified, definition: 'Records whose status is verified against an official source.', calculation: 'Records with verification status "verified".', source: 'Service directory.', period: 'All time' },
+        { metric: 'Unverified or expired resources', value: data.resources.unverified, definition: 'Records pending, due for review, needing correction or inactive.', calculation: 'All records whose status is not "verified".', source: 'Service directory.', period: 'All time' },
+        { metric: 'Nexa AI conversations', value: null, unavailable: true, definition: 'Conversations are not stored in a database table yet.', calculation: 'Requires a stored conversation record per chat.', source: 'No data source yet.', period },
+        { metric: 'Nexa resolution rate', value: null, unavailable: true, definition: 'Needs stored conversation outcomes before it can be measured.', calculation: 'Requires an outcome flag set by the person, not by the model.', source: 'No data source yet.', period },
+        { metric: 'User satisfaction score', value: null, unavailable: true, definition: 'Feedback is sent to event analytics, not to a queryable table.', calculation: 'Requires stored feedback records.', source: 'No data source yet.', period },
+        { metric: 'Job applications tracked', value: data.jobs.total, definition: 'Applications saved in the job tracker.', calculation: 'Every job application record stored.', source: 'Job tracker.', period: 'All time' },
       ]
     : [];
 
@@ -142,6 +161,18 @@ export default function Analytics() {
         { name: 'Pending', count: Math.max(data.settlement.total - data.settlement.completed, 0) },
       ].filter((row) => row.count > 0)
     : [];
+
+  const handleExportCharts = async () => {
+    setExportingCharts(true);
+    try {
+      const charts = CHART_DEFS.map((def) => ({ ...def, element: chartEls.current[def.key] })).filter((chart) => chart.element);
+      await exportChartsPdf(charts, rangeLabel);
+    } finally {
+      setExportingCharts(false);
+    }
+  };
+
+  const accentFor = (index) => colorForName(province || city, index);
 
   if (!isAdmin) {
     return (
@@ -181,7 +212,25 @@ export default function Analytics() {
         rangeLabel={`Reporting period: ${rangeLabel}`}
         onExportCsv={() => exportCsv(exportRows, rangeId)}
         onExportPdf={() => exportPdf(exportRows, rangeLabel)}
+        onExportCharts={handleExportCharts}
+        exportingCharts={exportingCharts}
       />
+
+      {(province || city) && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-primary/30 bg-primary/5 px-3 py-2">
+          <span className="text-[11px] font-semibold text-primary">
+            Viewing {[city, province].filter(Boolean).join(', ')}
+          </span>
+          <span className="text-[11px] text-muted-foreground">Charts and tables below are filtered to this place.</span>
+          <button
+            type="button"
+            onClick={() => { setProvince(''); setCity(''); }}
+            className="ml-auto inline-flex items-center gap-1 rounded-full border border-primary/30 bg-card px-2 py-0.5 text-[10px] font-semibold text-primary"
+          >
+            <X className="h-3 w-3" /> Show all of Canada
+          </button>
+        </div>
+      )}
 
       {isLoading ? (
         <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -201,7 +250,7 @@ export default function Analytics() {
       ) : (
         <div className="mt-4 space-y-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {kpis.map((row) => (
+            {kpis.map((row, index) => (
               <KpiCard
                 key={row.metric}
                 label={row.metric}
@@ -210,29 +259,93 @@ export default function Analytics() {
                 definition={row.definition}
                 period={row.period}
                 unavailable={row.unavailable}
+                calculation={row.calculation}
+                source={row.source}
+                accent={accentFor(index)}
               />
             ))}
           </div>
 
-          <Section title="User analytics" description="Registrations and page activity, measured from accounts and stored visits.">
+          <Section
+            title="User analytics"
+            description="Registrations and page activity, measured from accounts and stored visits."
+            actions={
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => { setProvince(''); setCity(''); }}
+                  className={`rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors ${
+                    !province && !city ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  All of Canada
+                </button>
+                {provinceTabs.map((tab) => {
+                  const active = province.toLowerCase() === String(tab.name).toLowerCase();
+                  return (
+                    <button
+                      key={tab.name}
+                      type="button"
+                      onClick={() => { setProvince(tab.name); setCity(''); }}
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-colors ${
+                        active ? 'border-primary bg-primary/10 text-primary' : 'border-border/60 text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      <span className="h-2 w-2 rounded-full" style={{ backgroundColor: colorForName(tab.name) }} />
+                      {tab.name} <span className="text-foreground">{tab.count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            }
+          >
+            <div className="mb-3 flex flex-wrap gap-1.5">
+              {cityTabs.map((tab) => {
+                const active = city.toLowerCase() === String(tab.name).toLowerCase();
+                return (
+                  <button
+                    key={tab.name}
+                    type="button"
+                    onClick={() => { setCity(tab.name); setProvince(''); }}
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-colors ${
+                      active ? 'border-primary bg-primary/10 text-primary' : 'border-border/60 text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: colorForName(tab.name, 3) }} />
+                    {tab.name} <span className="text-foreground">{tab.count}</span>
+                  </button>
+                );
+              })}
+            </div>
+
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <div>
+              <div ref={(el) => { chartEls.current.registrations = el; }}>
                 <p className="mb-1 text-[11px] font-semibold text-muted-foreground">New registrations per day</p>
-                <TrendChart data={data.users.registrationsByDay} label="Registrations" />
+                <TrendChart data={data.users.registrationsByDay} label="Registrations" color="#279b84" />
               </div>
-              <div>
+              <div ref={(el) => { chartEls.current.visits = el; }}>
                 <p className="mb-1 text-[11px] font-semibold text-muted-foreground">Page visits per day</p>
-                <TrendChart data={data.activity.visitsByDay} label="Visits" />
+                <TrendChart data={data.activity.visitsByDay} label="Visits" color="#3b82f6" />
               </div>
-              <div>
+              <div ref={(el) => { chartEls.current.usersByProvince = el; }}>
                 <p className="mb-1 text-[11px] font-semibold text-muted-foreground">Users by province</p>
-                <DistributionChart data={provinceRows} />
+                <DistributionChart
+                  data={provinceRows}
+                  selected={province}
+                  onSelect={(name) => { setProvince(name); setCity(''); }}
+                />
               </div>
-              <div>
+              <div ref={(el) => { chartEls.current.usersByCity = el; }}>
                 <p className="mb-1 text-[11px] font-semibold text-muted-foreground">Users by city</p>
-                <DistributionChart data={cityRows} limit={6} />
+                <DistributionChart
+                  data={cityRows}
+                  limit={6}
+                  selected={city}
+                  onSelect={(name) => { setCity(name); setProvince(''); }}
+                />
               </div>
             </div>
+
             <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
               <div>
                 <p className="mb-1 text-[11px] font-semibold text-muted-foreground">Immigration status (voluntary)</p>
@@ -247,11 +360,11 @@ export default function Analytics() {
 
           <Section title="Settlement progress" description="How far newcomers get through their own settlement checklists.">
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <div>
+              <div ref={(el) => { chartEls.current.categories = el; }}>
                 <p className="mb-1 text-[11px] font-semibold text-muted-foreground">Steps by category</p>
                 <DistributionChart data={data.settlement.byCategory} />
               </div>
-              <div>
+              <div ref={(el) => { chartEls.current.tasks = el; }}>
                 <p className="mb-1 text-[11px] font-semibold text-muted-foreground">Completed versus pending</p>
                 <DistributionChart data={taskSplit} type="donut" />
               </div>
@@ -273,13 +386,17 @@ export default function Analytics() {
 
           <Section title="Resource and directory analytics" description="Quality of the national directory and what people report.">
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <div>
+              <div ref={(el) => { chartEls.current.status = el; }}>
                 <p className="mb-1 text-[11px] font-semibold text-muted-foreground">Verification status</p>
                 <DistributionChart data={statusSplit} type="donut" />
               </div>
-              <div>
+              <div ref={(el) => { chartEls.current.resourcesByProvince = el; }}>
                 <p className="mb-1 text-[11px] font-semibold text-muted-foreground">Resources by province</p>
-                <DistributionChart data={data.resources.byProvince} />
+                <DistributionChart
+                  data={resourceProvinceRows}
+                  selected={province}
+                  onSelect={(name) => { setProvince(name); setCity(''); }}
+                />
               </div>
             </div>
             <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -309,7 +426,7 @@ export default function Analytics() {
 
           <Section title="Employment and career" description="Activity in the job tracker. Placement is never claimed without a user-confirmed outcome.">
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <div>
+              <div ref={(el) => { chartEls.current.jobs = el; }}>
                 <p className="mb-1 text-[11px] font-semibold text-muted-foreground">Applications by status</p>
                 <DistributionChart data={data.jobs.byStatus} />
               </div>
@@ -361,6 +478,7 @@ export default function Analytics() {
               <li><strong>Conversion rate:</strong> new registrations divided by page visits in the period.</li>
               <li><strong>Task completion rate:</strong> checklist steps marked complete divided by all steps stored.</li>
               <li><strong>Resource verification rate:</strong> records with status verified divided by all directory records.</li>
+              <li><strong>Colour key:</strong> every province keeps one fixed colour across all charts; cities use their own colours from the same palette.</li>
             </ul>
           </div>
         </div>

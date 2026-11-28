@@ -2,7 +2,6 @@ import {
   Bar,
   BarChart,
   Cell,
-  Legend,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -10,13 +9,18 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-
-const COLORS = ['#279b84', '#f59e0b', '#3b82f6', '#8b5cf6', '#ef4444', '#14b8a6', '#e11d48', '#84cc16'];
+import { colorForName } from '@/lib/chartColors';
 
 const pretty = (value) => String(value || '').replace(/_/g, ' ');
 
-export default function DistributionChart({ data, type = 'bar', limit = 8 }) {
-  const rows = (data || []).slice(0, limit).map((row) => ({ ...row, name: pretty(row.name) }));
+// A coloured bar or donut where every place keeps its own colour, with a
+// clickable key underneath: tapping a name filters the dashboard to it.
+export default function DistributionChart({ data, type = 'bar', limit = 8, onSelect, selected }) {
+  const rows = (data || []).slice(0, limit).map((row) => ({
+    ...row,
+    key: row.name,
+    name: pretty(row.name),
+  }));
 
   if (rows.length === 0) {
     return (
@@ -26,34 +30,83 @@ export default function DistributionChart({ data, type = 'bar', limit = 8 }) {
     );
   }
 
+  const colorOf = (row, index) => colorForName(row.key, index);
+
+  const key = (
+    <div className="mt-2 flex flex-wrap gap-1.5">
+      {rows.map((row, index) => {
+        const active = selected && selected.toLowerCase() === String(row.key).toLowerCase();
+        return (
+          <button
+            key={row.key}
+            type="button"
+            onClick={() => onSelect?.(row.key)}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors ${
+              active
+                ? 'border-primary bg-primary/10 text-primary'
+                : 'border-border/60 text-muted-foreground hover:border-primary/40 hover:text-foreground'
+            }`}
+            title={`Show only ${row.name}`}
+          >
+            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: colorOf(row, index) }} />
+            {row.name}
+            <span className="font-semibold text-foreground">{row.count}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+
   if (type === 'donut') {
     return (
-      <div className="h-56 w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
-            <Pie data={rows} dataKey="count" nameKey="name" innerRadius="45%" outerRadius="78%" paddingAngle={2}>
-              {rows.map((row, index) => (
-                <Cell key={row.name} fill={COLORS[index % COLORS.length]} />
-              ))}
-            </Pie>
-            <Tooltip contentStyle={{ borderRadius: 12, fontSize: 12 }} />
-            <Legend wrapperStyle={{ fontSize: 10 }} />
-          </PieChart>
-        </ResponsiveContainer>
+      <div>
+        <div className="h-52 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <PieChart>
+              <Pie data={rows} dataKey="count" nameKey="name" innerRadius="42%" outerRadius="76%" paddingAngle={3}>
+                {rows.map((row, index) => (
+                  <Cell
+                    key={row.key}
+                    fill={colorOf(row, index)}
+                    stroke="#ffffff"
+                    strokeWidth={2}
+                    onClick={() => onSelect?.(row.key)}
+                    className={onSelect ? 'cursor-pointer' : undefined}
+                  />
+                ))}
+              </Pie>
+              <Tooltip
+                contentStyle={{ borderRadius: 12, fontSize: 12, border: '1px solid hsl(210 15% 90%)' }}
+                formatter={(value, name) => [`${value}`, name]}
+              />
+            </PieChart>
+          </ResponsiveContainer>
+        </div>
+        {key}
       </div>
     );
   }
 
   return (
-    <div className="h-56 w-full">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={rows} layout="vertical" margin={{ top: 4, right: 16, bottom: 0, left: 8 }}>
-          <XAxis type="number" hide allowDecimals={false} />
-          <YAxis type="category" dataKey="name" width={104} tick={{ fontSize: 10 }} tickLine={false} axisLine={false} />
-          <Tooltip contentStyle={{ borderRadius: 12, fontSize: 12 }} />
-          <Bar dataKey="count" radius={[0, 6, 6, 0]} fill="#279b84" />
-        </BarChart>
-      </ResponsiveContainer>
+    <div>
+      <div className="h-52 w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={rows} layout="vertical" margin={{ top: 4, right: 20, bottom: 0, left: 8 }}>
+            <XAxis type="number" hide allowDecimals={false} />
+            <YAxis type="category" dataKey="name" width={108} tick={{ fontSize: 10 }} tickLine={false} axisLine={false} />
+            <Tooltip
+              contentStyle={{ borderRadius: 12, fontSize: 12, border: '1px solid hsl(210 15% 90%)' }}
+              formatter={(value, name, entry) => [`${value}`, entry?.payload?.name || name]}
+            />
+            <Bar dataKey="count" radius={[0, 6, 6, 0]} onClick={(entry) => onSelect?.(entry?.key)} className={onSelect ? 'cursor-pointer' : undefined}>
+              {rows.map((row, index) => (
+                <Cell key={row.key} fill={colorOf(row, index)} />
+              ))}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      {key}
     </div>
   );
 }

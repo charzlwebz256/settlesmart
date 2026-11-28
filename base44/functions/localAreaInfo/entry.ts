@@ -101,20 +101,49 @@ For each return: name, category (food_bank/clinic/settlement/community), address
       const query = cleanText(payload.query, 120);
       if (query.length < 2) return Response.json({ places: [] });
 
+      const city = cleanText(payload.city, 80);
+      const province = cleanText(payload.province, 80);
+      const near = Array.isArray(payload.near) ? payload.near.map(Number) : [];
+      const hasNear = near.length === 2 && Number.isFinite(near[0]) && Number.isFinite(near[1]);
+      const home = [city, province].filter(Boolean).join(', ');
+
+      // Results are scoped to the rider's own area first: a search for a common
+      // name (a mall, a library) must not return a place in another province.
       const result = await llm({
-        prompt: `Find 5 real places/addresses in Canada matching "${query}". Return JSON array: [{"name": "Place Name", "address": "Full Address", "lat": number, "lng": number}, ...]`,
+        prompt: `Find 8 real places or street addresses in Canada matching "${query}".
+${home ? `The person is in ${home}, Canada. Return places in and around ${home} first, and only include a place elsewhere in Canada when nothing nearby matches.` : 'Return places across Canada, closest to a Canadian city centre first.'}
+Never return a place outside Canada. For each return: name, full street address including city and province, and its exact latitude and longitude.`,
         add_context_from_internet: true,
         response_json_schema: SUGGESTIONS_SCHEMA,
       });
 
-      const places = (Array.isArray(result?.places) ? result.places.slice(0, 6) : [])
+      const distanceKm = (latA: number, lngA: number, latB: number, lngB: number) => {
+        const toRad = (value: number) => (value * Math.PI) / 180;
+        const dLat = toRad(latB - latA);
+        const dLng = toRad(lngB - lngA);
+        const a =
+          Math.sin(dLat / 2) ** 2 +
+          Math.cos(toRad(latA)) * Math.cos(toRad(latB)) * Math.sin(dLng / 2) ** 2;
+        return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      };
+
+      const places = (Array.isArray(result?.places) ? result.places.slice(0, 10) : [])
         .map((place) => ({
           name: cleanText(place?.name, 140),
           address: cleanText(place?.address, 200),
           lat: Number(place?.lat),
           lng: Number(place?.lng),
         }))
-        .filter((place) => Number.isFinite(place.lat) && Number.isFinite(place.lng));
+        .filter((place) => Number.isFinite(place.lat) && Number.isFinite(place.lng))
+        .map((place) => ({
+          ...place,
+          distance_km: hasNear ? Math.round(distanceKm(near[0], near[1], place.lat, place.lng) * 10) / 10 : null,
+        }))
+        .sort((a, b) => {
+          if (a.distance_km === null || b.distance_km === null) return 0;
+          return a.distance_km - b.distance_km;
+        })
+        .slice(0, 6);
 
       return Response.json({ places });
     }
