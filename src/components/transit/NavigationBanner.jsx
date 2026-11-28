@@ -9,7 +9,7 @@ const BOTTOM = { bottom: 'calc(4.75rem + env(safe-area-inset-bottom))' };
  * Sits on the map: starts navigation for the chosen route, then steers the rider
  * turn by turn until they arrive.
  */
-export default function NavigationBanner({ route, guidance, navigating, arrived, onStart, onEnd, canStart, heading, voiceOn, voiceSupported, onToggleVoice }) {
+export default function NavigationBanner({ route, guidance, navigating, arrived, onStart, onEnd, onDismiss, canStart, heading, voiceOn, voiceSupported, onToggleVoice }) {
   if (!navigating && !route) return null;
 
   const voiceButton = voiceSupported ? (
@@ -72,8 +72,8 @@ export default function NavigationBanner({ route, guidance, navigating, arrived,
               </div>
               {voiceButton}
               <button
-                onClick={onEnd}
-                aria-label="End navigation"
+                onClick={onDismiss}
+                aria-label="Hide the journey popup"
                 className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full border border-border/60 text-muted-foreground hover:bg-muted"
               >
                 <X className="h-4 w-4" />

@@ -85,9 +85,10 @@ export function useDeviceLocation({ autoStart = true } = {}) {
     let smoothed = next;
     if (previous) {
       const moved = distanceMeters(previous, next);
-      // A tight fix (a few metres) is trusted as-is; rougher ones are smoothed.
+      // A tight fix is the device's own metre-level reading, so it is used as-is:
+      // easing toward it would leave the pin a few metres behind the rider.
       const weight =
-        reportedAccuracy != null && reportedAccuracy <= 8
+        reportedAccuracy != null && reportedAccuracy <= 25
           ? 1
           : moved < 4
             ? 0.18

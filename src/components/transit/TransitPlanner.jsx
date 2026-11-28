@@ -56,6 +56,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   const [showStops, setShowStops] = useState(true);
   const [selectedOption, setSelectedOption] = useState(0);
   const [navigating, setNavigating] = useState(false);
+  const [bannerDismissed, setBannerDismissed] = useState(false);
   const [clock, setClock] = useState(() => Date.now());
   const stopsCenterRef = useRef(null);
   const { city, province } = useLocation_();
@@ -247,6 +248,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
       setRouteData(result?.route || null);
       setSelectedOption(0);
       setNavigating(false);
+      setBannerDismissed(false);
     } finally {
       setRouteLoading(false);
     }
@@ -349,6 +351,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     setSelectedOption(index);
     setClock(Date.now());
     setNavigating(true);
+    setBannerDismissed(false);
     // Speaking inside the tap also unlocks audio on mobile browsers.
     announce(`Starting route guidance. ${formatMinutes(routeOptions[index].duration_minutes)} to your destination.`, `start-${Date.now()}`);
     if (!position) requestOnce();
@@ -431,19 +434,31 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
           guidance={guidance}
           route={activeRoute}
         />
-        <NavigationBanner
-          route={activeRoute}
-          guidance={guidance}
-          navigating={navigating}
-          arrived={arrived}
-          onStart={() => startNavigation()}
-          onEnd={endNavigation}
-          canStart={Boolean(position)}
-          heading={Number.isFinite(compass.heading) ? compass.heading : heading}
-          voiceOn={voiceOn}
-          voiceSupported={voiceSupported}
-          onToggleVoice={toggleVoice}
-        />
+        {!bannerDismissed && (
+          <NavigationBanner
+            route={activeRoute}
+            guidance={guidance}
+            navigating={navigating}
+            arrived={arrived}
+            onStart={() => startNavigation()}
+            onEnd={endNavigation}
+            onDismiss={() => setBannerDismissed(true)}
+            canStart={Boolean(position)}
+            heading={Number.isFinite(compass.heading) ? compass.heading : heading}
+            voiceOn={voiceOn}
+            voiceSupported={voiceSupported}
+            onToggleVoice={toggleVoice}
+          />
+        )}
+        {navigating && bannerDismissed && (
+          <button
+            onClick={() => setBannerDismissed(false)}
+            className="absolute left-1/2 z-20 -translate-x-1/2 rounded-full border border-border/60 bg-card/95 px-3.5 py-2 text-[11px] font-bold text-foreground shadow-lg backdrop-blur"
+            style={{ bottom: 'calc(4.75rem + env(safe-area-inset-bottom))' }}
+          >
+            Show journey
+          </button>
+        )}
       </div>
 
       <aside
