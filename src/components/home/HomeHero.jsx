@@ -58,10 +58,10 @@ export default function HomeHero({ user, profile, city, province, hasProfile, on
             <h1 className="font-heading font-extrabold text-2xl text-foreground leading-[1.15] sm:text-3xl md:text-5xl md:leading-[1.1]">
               Settle smarter, Live better
             </h1>
-            <p className="font-heading font-extrabold text-base text-primary leading-tight mt-1 sm:text-xl md:text-3xl">
+            <p className="font-heading font-extrabold text-xl text-primary-strong leading-tight mt-1 sm:text-xl md:text-3xl">
               &amp; Thrive in Canada
             </p>
-            <p className="mt-2 text-xs leading-relaxed text-muted-foreground sm:text-base md:mt-4 md:text-lg">
+            <p className="mt-2 text-sm font-medium leading-relaxed text-foreground/80 sm:text-base md:mt-4 md:text-lg">
               Free, verified settlement help for newcomers settling in Canada: your first steps, local
               services by province and city, jobs, housing, health care and benefits. Browsing needs no
               account.
