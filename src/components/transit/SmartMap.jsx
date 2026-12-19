@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Layers,
   Loader2,
   LocateFixed,
   Navigation,
   Map as MapIcon,
+  MapPinOff,
   Mountain,
   Satellite,
   Bus,
@@ -13,34 +14,13 @@ import { cn } from '@/lib/utils';
 import { loadGoogleMaps, onMapsAuthFailure } from '@/lib/googleMaps';
 import { bearingBetween, distanceMeters } from '@/lib/geo';
 import DirectionArrow from '@/components/transit/DirectionArrow';
-import LeafletMap from '@/components/transit/LeafletMap';
-import MapBoundary from '@/components/transit/MapBoundary';
 import { busKey, isDim, shortLabel } from '@/lib/etsLive';
-import { buildPath, distanceAlong, pointAlong } from '@/lib/busMotion';
 
 const MAP_TYPES = [
   { id: 'roadmap', label: 'Map', icon: MapIcon },
   { id: 'satellite', label: 'Satellite', icon: Satellite },
   { id: 'hybrid', label: 'Hybrid', icon: Layers },
   { id: 'terrain', label: 'Terrain', icon: Mountain },
-];
-
-// The map in the app's own dark mode: streets, parks and water turned down, so
-// the route, the stops and the live bus carry the colour.
-const DARK_STYLE = [
-  { elementType: 'geometry', stylers: [{ color: '#1c2129' }] },
-  { elementType: 'labels.text.stroke', stylers: [{ color: '#1c2129' }] },
-  { elementType: 'labels.text.fill', stylers: [{ color: '#8a94a6' }] },
-  { featureType: 'administrative', elementType: 'geometry', stylers: [{ color: '#2a313d' }] },
-  { featureType: 'poi', elementType: 'geometry', stylers: [{ color: '#232a35' }] },
-  { featureType: 'poi', elementType: 'labels.text.fill', stylers: [{ color: '#6f7a8b' }] },
-  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#2d3542' }] },
-  { featureType: 'road', elementType: 'geometry.stroke', stylers: [{ color: '#1a1f27' }] },
-  { featureType: 'road', elementType: 'labels.text.fill', stylers: [{ color: '#98a3b4' }] },
-  { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#3b4658' }] },
-  { featureType: 'transit', elementType: 'geometry', stylers: [{ color: '#2b3340' }] },
-  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#131f2c' }] },
-  { featureType: 'water', elementType: 'labels.text.fill', stylers: [{ color: '#4b5c70' }] },
 ];
 
 const FALLBACK_CENTER = { lat: 53.5461, lng: -113.4938 };
@@ -127,33 +107,6 @@ function busIconFor(maps, cache, vehicle, dim) {
   return icon;
 }
 
-// The bus being ridden: the route's own colour, the bus glyph, and a pointer
-// turned the way it is travelling down the street.
-function focusBusIcon(maps, cache, vehicle, bearing, dim) {
-  const color = vehicle?.route_color || '#0f766e';
-  const turn = Number.isFinite(bearing) ? bearing : Number.isFinite(vehicle?.bearing) ? vehicle.bearing : 0;
-  const bucket = (Math.round((((turn % 360) + 360) % 360) / 10) * 10) % 360;
-  const key = `ride|${color}|${bucket}|${dim ? 1 : 0}`;
-  const cached = cache.get(key);
-  if (cached) return cached;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
-    <g transform="rotate(${bucket} 24 24)"><path d="M24 2 L29.5 10 L18.5 10 Z" fill="#ffffff" stroke="#1f2937" stroke-width="1.4" stroke-linejoin="round"/></g>
-    <circle cx="24" cy="24" r="15" fill="${color}" fill-opacity="${dim ? 0.5 : 1}" stroke="#ffffff" stroke-width="3"/>
-    <g transform="translate(15.5 15.5)" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-      <rect x="0" y="1" width="17" height="11" rx="3"/>
-      <path d="M1 8 H16"/>
-      <path d="M4 12 v2 M13 12 v2"/>
-    </g>
-  </svg>`;
-  const icon = {
-    url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
-    scaledSize: new maps.Size(48, 48),
-    anchor: new maps.Point(24, 24),
-  };
-  cache.set(key, icon);
-  return icon;
-}
-
 // Google Maps surface with live location, accuracy radius and touch-friendly controls.
 export default function SmartMap({
   userPosition,
@@ -167,12 +120,8 @@ export default function SmartMap({
   nearbyStops = [],
   busStations = [],
   liveVehicles = [],
-  focusVehicle = null,
-  vehicleFollow = false,
   indexStops = NO_STOPS,
   routeShape = NO_SHAPE,
-  busPath = NO_SHAPE,
-  smoothBus = false,
   showStops,
   stopsPinned,
   stopsLoading,
@@ -199,63 +148,12 @@ export default function SmartMap({
   // The stops layer and the drawn route shape.
   const stopsLayer = useRef(null);
   const routeShapeLine = useRef(null);
-  // The road the followed bus drives, measured, plus the frame loop that glides
-  // its marker along that road between reports.
-  const pathRef = useRef(null);
-  const rafRef = useRef(null);
-  const followRef = useRef(false);
-  followRef.current = vehicleFollow;
   // Follow me keeps the rider in view until they take the map by hand.
   const handlers = useRef({ onPickDestination, onStopSelect, onPinSelect, onVehicleSelect, onZoomChange });
   handlers.current = { onPickDestination, onStopSelect, onPinSelect, onVehicleSelect, onZoomChange };
 
-  // The followed ride's road, measured once per journey.
-  const pathMetrics = useMemo(() => buildPath(busPath), [busPath]);
-  useEffect(() => {
-    pathRef.current = pathMetrics;
-  }, [pathMetrics]);
-
-  // Glide the marker from where it was drawn to the new reported point, along the
-  // road between them: no jumps, and it turns as the street turns.
-  const glideBus = useCallback((maps, marker, vehicle, from, to, dim) => {
-    const path = pathRef.current;
-    if (!path) return;
-    if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    const place = (metres) => {
-      const point = pointAlong(path, metres);
-      if (!point) return;
-      marker.setPosition({ lat: point.lat, lng: point.lng });
-      marker.setIcon(focusBusIcon(maps, busIcons.current, vehicle, point.bearing, dim));
-      if (followRef.current && mapRef.current) mapRef.current.setCenter({ lat: point.lat, lng: point.lng });
-    };
-    if (Math.abs(to - from) < 1) {
-      place(to);
-      return;
-    }
-    const startedAt = performance.now();
-    const duration = 1600;
-    const step = (now) => {
-      const t = Math.min(1, (now - startedAt) / duration);
-      const eased = t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2;
-      place(from + (to - from) * eased);
-      rafRef.current = t < 1 ? requestAnimationFrame(step) : null;
-    };
-    rafRef.current = requestAnimationFrame(step);
-  }, []);
-
-  useEffect(
-    () => () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    },
-    []
-  );
-
   const [ready, setReady] = useState(false);
   const [failure, setFailure] = useState(null);
-  // The editor's preview host is never in the key's allowed websites, so Google
-  // can only refuse it: that host starts on the keyless map straight away.
-  const keylessHost =
-    typeof window !== 'undefined' && window.location.hostname.includes('preview-sandbox');
   const [mapType, setMapType] = useState('roadmap');
   const [centred, setCentred] = useState(false);
   const [follow, setFollow] = useState(false);
@@ -266,7 +164,6 @@ export default function SmartMap({
   useEffect(() => onMapsAuthFailure(() => setFailure('auth-failed')), []);
 
   useEffect(() => {
-    if (keylessHost) return undefined;
     let alive = true;
     loadGoogleMaps()
       .then((maps) => {
@@ -293,14 +190,6 @@ export default function SmartMap({
       alive = false;
     };
   }, [attempt]);
-
-  // If Google has not delivered a map in time, the keyless view takes over, so
-  // the rider is never left on a spinner.
-  useEffect(() => {
-    if (ready || failure || keylessHost) return undefined;
-    const timer = setTimeout(() => setFailure((current) => current || 'load-failed'), 10000);
-    return () => clearTimeout(timer);
-  }, [ready, failure, keylessHost]);
 
   const retry = () => {
     if (containerRef.current) containerRef.current.innerHTML = '';
@@ -350,10 +239,6 @@ export default function SmartMap({
         gestureHandling: 'greedy',
         clickableIcons: false,
         mapTypeId: 'roadmap',
-        styles:
-          typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
-            ? DARK_STYLE
-            : undefined,
         keyboardShortcuts: false,
       });
       mapRef.current = map;
@@ -496,29 +381,14 @@ export default function SmartMap({
     const maps = mapsRef.current;
     const map = mapRef.current;
     const seen = new Set();
-    // The bus on the journey being followed is always drawn, even when it sits
-    // outside the radius the rest of the layer is limited to.
-    const list = focusVehicle
-      ? [focusVehicle, ...(liveVehicles || []).filter((vehicle) => busKey(vehicle) !== busKey(focusVehicle))]
-      : liveVehicles || [];
 
-    list.forEach((vehicle) => {
+    (liveVehicles || []).forEach((vehicle) => {
       if (!Number.isFinite(vehicle?.latitude) || !Number.isFinite(vehicle?.longitude)) return;
       const key = busKey(vehicle);
       seen.add(key);
       const dim = isDim(vehicle);
       const icon = busIconFor(maps, busIcons.current, vehicle, dim);
       const title = shortLabel(vehicle);
-      // The report is placed on the road the ride drives, but only while it is
-      // genuinely on that road: a detour is drawn where the bus really is.
-      const ridePath = smoothBus ? pathRef.current : null;
-      const isFocus = Boolean(focusVehicle) && busKey(focusVehicle) === key;
-      const along =
-        ridePath && isFocus ? distanceAlong(ridePath, { lat: vehicle.latitude, lng: vehicle.longitude }) : null;
-      const projected = along === null ? null : pointAlong(ridePath, along);
-      const riding =
-        projected !== null &&
-        distanceMeters({ lat: vehicle.latitude, lng: vehicle.longitude }, projected) < 600;
       let marker = busMarkers.current.get(key);
       if (!marker) {
         marker = new maps.Marker({
@@ -530,19 +400,7 @@ export default function SmartMap({
         });
         marker.addListener('click', () => handlers.current.onVehicleSelect?.(marker.currentVehicle));
         busMarkers.current.set(key, marker);
-      }
-
-      if (riding) {
-        // The marker moves along the road rather than across the blocks in
-        // between, gliding from where it was last drawn to the new report.
-        const target = along;
-        const from = Number.isFinite(marker.rideAlong) ? marker.rideAlong : target;
-        marker.rideAlong = target;
-        marker.setZIndex(80);
-        marker.setTitle(title);
-        glideBus(maps, marker, vehicle, from, target, dim);
       } else {
-        marker.rideAlong = null;
         marker.setPosition({ lat: vehicle.latitude, lng: vehicle.longitude });
         marker.setIcon(icon);
         marker.setZIndex(dim ? 40 : 60);
@@ -556,7 +414,7 @@ export default function SmartMap({
       marker.setMap(null);
       busMarkers.current.delete(key);
     });
-  }, [ready, liveVehicles, focusVehicle, smoothBus, pathMetrics, glideBus]);
+  }, [ready, liveVehicles]);
 
   // Every stop in the network, drawn from the schedule index. One data layer
   // holds thousands of points without thousands of overlays.
@@ -705,26 +563,10 @@ export default function SmartMap({
   }, [navigating]);
 
   // Follow me: the map keeps the rider in view as they move along the journey.
-  // While a journey is being followed, the bus is what the view holds on to.
   useEffect(() => {
-    if (!ready || !follow || vehicleFollow || !userPosition || !mapRef.current) return;
+    if (!ready || !follow || !userPosition || !mapRef.current) return;
     mapRef.current.panTo(userPosition);
-  }, [ready, follow, vehicleFollow, userPosition?.lat, userPosition?.lng]);
-
-  // Follow mode on a journey: the map stays locked to the bus as it reports.
-  useEffect(() => {
-    if (!ready || !mapRef.current || !vehicleFollow) return;
-    mapRef.current.setZoom(16);
-  }, [ready, vehicleFollow]);
-
-  useEffect(() => {
-    if (!ready || !mapRef.current || !vehicleFollow || !focusVehicle) return;
-    // While the bus glides along its road, the glide itself keeps the camera on
-    // it: panning here too would fight that motion.
-    if (pathRef.current) return;
-    if (!Number.isFinite(focusVehicle.latitude) || !Number.isFinite(focusVehicle.longitude)) return;
-    mapRef.current.panTo({ lat: focusVehicle.latitude, lng: focusVehicle.longitude });
-  }, [ready, vehicleFollow, focusVehicle?.latitude, focusVehicle?.longitude]);
+  }, [ready, follow, userPosition?.lat, userPosition?.lng]);
 
   // Recentring falls back to the saved start point when there is no live fix.
   const recentre = () => {
@@ -745,53 +587,35 @@ export default function SmartMap({
     <div className="relative h-full min-h-[280px] w-full overflow-hidden bg-muted">
       <div ref={containerRef} className="absolute inset-0" aria-label="Transit map" />
 
-      {!failure && !keylessHost && !ready && (
+      {(failure || !ready) && (
         <div className="absolute inset-0 flex items-center justify-center bg-muted p-4">
-          <div className="flex flex-col items-center gap-2">
-            <Loader2 className="h-5 w-5 animate-spin text-primary" />
-            <p className="text-[11px] font-medium text-muted-foreground">Loading Google Maps…</p>
-          </div>
-        </div>
-      )}
-
-      {/* Google refused the key on this address: the same map, on OpenStreetMap. */}
-      {(failure || keylessHost) && (
-        <>
-          <MapBoundary>
-            <LeafletMap
-              userPosition={userPosition}
-              accuracy={accuracy}
-              heading={heading}
-              startCoords={startCoords}
-              endCoords={endCoords}
-              routePath={routePath}
-              routeLegs={routeLegs}
-              nearbyStops={nearbyStops}
-              indexStops={indexStops}
-              liveVehicles={liveVehicles}
-              focusVehicle={focusVehicle}
-              vehicleFollow={vehicleFollow}
-              showStops={showStops}
-              stopsPinned={stopsPinned}
-              stopsLoading={stopsLoading}
-              onToggleStops={onToggleStops}
-              onZoomChange={onZoomChange}
-              onPickDestination={onPickDestination}
-              onPinSelect={onPinSelect}
-              onVehicleSelect={onVehicleSelect}
-              onLocate={onLocate}
-              locating={locating}
-            />
-          </MapBoundary>
-          {!keylessHost && (
-            <button
-              onClick={retry}
-              className="absolute bottom-4 left-3 z-[3] rounded-xl border border-border/60 bg-card/95 px-3 py-1.5 text-[10px] font-semibold text-primary shadow"
-            >
-              Try Google Maps again
-            </button>
+          {failure ? (
+            <div className="max-w-sm rounded-2xl border border-border/60 bg-card p-5 text-center shadow-sm">
+              <MapPinOff className="mx-auto mb-2 h-6 w-6 text-primary" />
+              <p className="font-heading text-sm font-semibold">
+                {failure === 'missing-key' ? 'Google Maps key needed' : 'The map could not load here'}
+              </p>
+              <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                {failure === 'missing-key'
+                  ? 'Add your Google Maps JavaScript API key in the dashboard under Secrets to switch the map on. Directions and nearby stops still work below.'
+                  : failure === 'auth-failed'
+                    ? `Google Maps refused the key for ${typeof window !== 'undefined' ? window.location.hostname : 'this site'}. Add that address to the key's allowed websites in Google Cloud, then tap Try again.`
+                    : 'The map service did not answer in time. Check your connection and tap Try again. Directions and nearby stops still work below.'}
+              </p>
+              <button
+                onClick={retry}
+                className="mt-3 rounded-xl border border-border/60 bg-card px-3 py-1.5 text-[11px] font-semibold text-primary transition-colors hover:bg-muted"
+              >
+                Try again
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center gap-2">
+              <Loader2 className="h-5 w-5 animate-spin text-primary" />
+              <p className="text-[11px] font-medium text-muted-foreground">Loading Google Maps…</p>
+            </div>
           )}
-        </>
+        </div>
       )}
 
       {ready && (

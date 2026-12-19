@@ -81,31 +81,6 @@ export async function osrmRoute(profile, start, end, withSteps = true) {
   }
 }
 
-// A road path through a list of places, in order: what a bus is actually driving
-// on, rather than a straight line between its stops. OSRM is key-free and takes
-// many coordinates in one request, so a whole ride fits in one call.
-export async function osrmThrough(points, limit = 24) {
-  const list = (Array.isArray(points) ? points : []).filter(
-    (pair) => Array.isArray(pair) && Number.isFinite(pair[0]) && Number.isFinite(pair[1])
-  );
-  if (list.length < 2) return [];
-  const step = Math.ceil(list.length / limit);
-  const sampled = list.filter((_, index) => index % step === 0 || index === list.length - 1);
-  if (sampled.length < 2) return [];
-  const coords = sampled.map(([lat, lng]) => `${lng.toFixed(5)},${lat.toFixed(5)}`).join(';');
-  const url = `${OSRM_HOST}/routed-car/route/v1/driving/${coords}?overview=full&geometries=geojson`;
-  try {
-    const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(12000) });
-    if (!res.ok) return [];
-    const json = await res.json();
-    const geometry = json?.routes?.[0]?.geometry?.coordinates;
-    if (!Array.isArray(geometry) || geometry.length < 2) return [];
-    return geometry.map(([lng, lat]) => [lat, lng]);
-  } catch (_e) {
-    return [];
-  }
-}
-
 // MOTIS returns Google-style encoded polylines with an explicit precision.
 function decodePolyline(str, precision = 5) {
   if (!str) return [];

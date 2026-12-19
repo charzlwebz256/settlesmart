@@ -177,9 +177,6 @@ export async function buildIndex() {
   // headsign the pattern runs under, so a journey can be timed and named.
   const patternTimes = new Map();
   const patternHeads = new Map();
-  // The same key -> whether the trips on it are wheelchair accessible (GTFS
-  // wheelchair_accessible: 1 yes, 2 no, 0 the agency publishes nothing).
-  const patternWheelchair = new Map();
   // "route|direction" -> every trip's departure from its first stop.
   const departures = new Map();
 
@@ -217,7 +214,6 @@ export async function buildIndex() {
           );
           patternTimes.set(key, offsets);
           patternHeads.set(key, heads[info.h] || '');
-          patternWheelchair.set(key, info.w || 0);
         }
         let list = departures.get(key);
         if (!list) {
@@ -260,14 +256,12 @@ export async function buildIndex() {
           route: header.indexOf('route_id'),
           dir: header.indexOf('direction_id'),
           head: header.indexOf('trip_headsign'),
-          wheel: header.indexOf('wheelchair_accessible'),
         };
         return;
       }
       const row = splitCsv(line);
       const id = row[tripCols.id];
       if (!id) return;
-      const wheelchair = tripCols.wheel >= 0 ? Number(row[tripCols.wheel]) : 0;
       const headsign = (row[tripCols.head] || '').trim();
       let index = headIndex.get(headsign);
       if (index === undefined) {
@@ -275,12 +269,7 @@ export async function buildIndex() {
         heads.push(headsign);
         headIndex.set(headsign, index);
       }
-      tripInfo.set(id, {
-        r: row[tripCols.route] || '',
-        d: row[tripCols.dir] === '1' ? 1 : 0,
-        h: index,
-        w: wheelchair === 1 || wheelchair === 2 ? wheelchair : 0,
-      });
+      tripInfo.set(id, { r: row[tripCols.route] || '', d: row[tripCols.dir] === '1' ? 1 : 0, h: index });
     }),
 
     'stops.txt': makeSink((line) => {
@@ -385,17 +374,6 @@ export async function buildIndex() {
     patternHeadsigns[key] = name;
   });
 
-  const patternWheelchairs = {};
-  patternWheelchair.forEach((value, key) => {
-    patternWheelchairs[key] = value;
-  });
-
-  // A build that found no timetable would silently take every journey off the
-  // map, so it fails instead and the previous index stays in service.
-  if (Object.keys(routeSequences).length === 0 || departureCount === 0) {
-    throw new Error('the GTFS build produced no timetable');
-  }
-
   let minLat = 90;
   let maxLat = -90;
   let minLng = 180;
@@ -419,7 +397,6 @@ export async function buildIndex() {
     durations: patternDurations,
     departures: patternDepartures,
     patternHeads: patternHeadsigns,
-    patternWheelchair: patternWheelchairs,
     area,
   };
   const counts = {

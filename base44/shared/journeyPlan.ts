@@ -63,13 +63,6 @@ function stopPoint(index, stopId) {
   return { id: stopId, name: stop[0], lat: stop[1], lng: stop[2] };
 }
 
-// GTFS says 1 for accessible and 2 for not, and nothing at all when the agency
-// has no information. Only those two values are ever shown to a rider.
-function wheelchairOf(index, key) {
-  const value = index?.patternWheelchair?.[key];
-  return value === 1 || value === 2 ? value : null;
-}
-
 function routeOf(index, key) {
   const routeId = key.slice(0, key.lastIndexOf('|'));
   const route = index?.routes?.[routeId] || null;
@@ -79,21 +72,14 @@ function routeOf(index, key) {
     route_short: route?.[0] || routeId,
     route_long: route?.[1] || null,
     route_color: /^[0-9a-f]{6}$/i.test(color) ? `#${color}` : null,
-    wheelchair_accessible: wheelchairOf(index, key),
   };
 }
 
-// The stops of a ride, in the order the bus calls at them, each with the time the
-// published timetable has it there (counted from the departure at the board stop).
-function rideStops(index, key, from, to, departAt) {
+function rideStops(index, key, from, to) {
   const sequence = index?.routeStops?.[key] || [];
-  const offsets = index?.durations?.[key] || [];
-  const base = Number.isFinite(departAt) && Number.isFinite(offsets[from]) ? departAt - offsets[from] : null;
   const list = [];
   for (let i = from; i <= to && i < sequence.length; i += 1) {
-    const stop = stopPoint(index, sequence[i]);
-    if (base !== null && Number.isFinite(offsets[i])) stop.at = clockLabel(base + offsets[i]);
-    list.push(stop);
+    list.push(stopPoint(index, sequence[i]));
   }
   return list;
 }
@@ -114,45 +100,18 @@ function walkLeg(minutes, metres, fromName, toName) {
   return { kind: 'walk', minutes, metres: Math.round(metres), from_name: fromName, to_name: toName };
 }
 
-// Stop names are cross streets ("118 Avenue & 101 Street"), so a street name, a
-// house number or an avenue all reach the right stop once abbreviations are
-// spelled out the same way on both sides.
-const STREET_WORDS = {
-  ave: 'avenue', av: 'avenue', aven: 'avenue', avene: 'avenue', avenu: 'avenue',
-  st: 'street', str: 'street',
-  rd: 'road', blvd: 'boulevard', boul: 'boulevard', dr: 'drive', cres: 'crescent',
-  cr: 'crescent', pl: 'place', ln: 'lane', wy: 'way', hwy: 'highway', pk: 'park',
-  ctr: 'centre', terr: 'terrace', sq: 'square', gr: 'grove', gdns: 'gardens',
-  gt: 'gate', cl: 'close', pt: 'point', tc: 'transit centre',
-};
-
-function normalizeText(value) {
-  return String(value || '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim()
-    .split(' ')
-    .filter(Boolean)
-    .map((token) => STREET_WORDS[token] || token)
-    .join(' ');
-}
-
-// Every stop the network serves that matches the query by name, street or
-// address, best match first, so the destination field can search the schedule.
+// Every stop the network serves whose name contains the query, closest match
+// first, so the destination field can search the schedule itself.
 export function searchStops(index, query, limit = 8) {
   const stops = index?.stops || {};
-  const needle = normalizeText(query);
+  const needle = String(query || '').trim().toLowerCase();
   if (needle.length < 2) return [];
-  const words = needle.split(' ').filter((word) => word.length > 1 || /\d/.test(word));
   const matches = [];
   Object.keys(stops).forEach((id) => {
     const [name, lat, lng] = stops[id];
-    const hay = normalizeText(name);
-    if (!hay) return;
-    const at = hay.indexOf(needle);
-    const everyWord = words.length > 0 && words.every((word) => hay.includes(word));
-    if (at < 0 && !everyWord) return;
-    matches.push({ id, name, lat, lng, rank: at === 0 ? 0 : at > 0 ? 1 : 2, length: hay.length });
+    const at = String(name || '').toLowerCase().indexOf(needle);
+    if (at < 0) return;
+    matches.push({ id, name, lat, lng, rank: at === 0 ? 0 : 1, length: String(name).length });
   });
   matches.sort((a, b) => a.rank - b.rank || a.length - b.length);
   return matches.slice(0, limit).map(({ id, name, lat, lng }) => ({ id, name, lat, lng }));
@@ -285,10 +244,9 @@ function buildDirect(index, tripIds, best, from, to, now, waitBase) {
       kind: 'ride',
       minutes: Math.max(1, Math.round(rideS / 60)),
       stop_count: best.j - best.i,
-      stops: rideStops(index, best.key, best.i, best.j, best.dep.at),
+      stops: rideStops(index, best.key, best.i, best.j),
       pattern: best.key,
       trip_id: tripId,
-      wheelchair_accessible: wheelchairOf(index, best.key),
       arrive_at: clockLabel(best.dep.at + rideS),
     },
   ];
@@ -333,10 +291,9 @@ function buildTransfer(index, tripIds, found, from, to, now, waitBase) {
       kind: 'ride',
       minutes: Math.max(1, Math.round(rideA / 60)),
       stop_count: found.a.k - found.a.i,
-      stops: rideStops(index, found.a.key, found.a.i, found.a.k, found.a.dep.at),
+      stops: rideStops(index, found.a.key, found.a.i, found.a.k),
       pattern: found.a.key,
       trip_id: tripA,
-      wheelchair_accessible: wheelchairOf(index, found.a.key),
       arrive_at: clockLabel(found.a.dep.at + rideA),
     },
     {
@@ -347,10 +304,9 @@ function buildTransfer(index, tripIds, found, from, to, now, waitBase) {
       kind: 'ride',
       minutes: Math.max(1, Math.round(rideB / 60)),
       stop_count: found.b.jB - found.b.kB,
-      stops: rideStops(index, found.b.key, found.b.kB, found.b.jB, found.b.dep.at),
+      stops: rideStops(index, found.b.key, found.b.kB, found.b.jB),
       pattern: found.b.key,
       trip_id: tripB,
-      wheelchair_accessible: wheelchairOf(index, found.b.key),
       arrive_at: clockLabel(found.b.dep.at + rideB),
     },
   ];
@@ -561,40 +517,4 @@ export function planJourney(index, tripIds, request) {
   });
 
   return { options: options.slice(0, MAX_OPTIONS), now: clockLabel(now), mode };
-}
-
-// The next few departures of one route direction from one stop, after a given
-// clock time, taken from the same schedule the journey was planned from. These
-// are the city's scheduled times, never a prediction.
-export function nextDeparturesAt(index, tripIds, pattern, stopId, after, limit = 3) {
-  const sequence = index?.routeStops?.[pattern];
-  const deps = index?.departures?.[pattern];
-  const times = index?.durations?.[pattern];
-  if (!Array.isArray(sequence) || !Array.isArray(deps) || !Array.isArray(times)) return [];
-  const stopIndex = sequence.indexOf(stopId);
-  if (stopIndex < 0) return [];
-  const offset = times[stopIndex];
-  if (!Number.isFinite(offset)) return [];
-
-  const start = Number(after);
-  if (!Number.isFinite(start)) return [];
-
-  const out = [];
-  for (let i = 0; i < deps.length && out.length < limit; i += 2) {
-    const first = deps[i];
-    if (!Number.isFinite(first)) continue;
-    // Times keep counting past midnight in the schedule, so a departure that has
-    // already gone today is simply skipped, and the sorted list ends the search.
-    const at = first + offset;
-    if (at <= start) continue;
-    if (at > start + HORIZON_S) break;
-    // Several trips can leave at the same minute: the rider only needs the time.
-    if (out.length && out[out.length - 1].at === at) continue;
-    out.push({
-      at,
-      depart_at: clockLabel(at),
-      trip_id: tripIds?.[deps[i + 1]] || null,
-    });
-  }
-  return out;
 }

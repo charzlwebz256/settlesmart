@@ -15,12 +15,9 @@ const EMPTY = {
   indexReady: false,
 };
 
-export default function useEtsLiveTransit(enabled, intervalMs = REFRESH_MS) {
+export default function useEtsLiveTransit(enabled) {
   const [state, setState] = useState(EMPTY);
   const inFlight = useRef(false);
-  // A journey being ridden asks for positions more often; everything else keeps
-  // the quiet half-minute rhythm.
-  const refresh = Math.max(15000, Number(intervalMs) || REFRESH_MS);
 
   const load = useCallback(async () => {
     if (inFlight.current) return;
@@ -55,7 +52,7 @@ export default function useEtsLiveTransit(enabled, intervalMs = REFRESH_MS) {
     const start = () => {
       if (timer) return;
       load();
-      timer = setInterval(load, refresh);
+      timer = setInterval(load, REFRESH_MS);
     };
     const stop = () => {
       if (!timer) return;
@@ -75,7 +72,7 @@ export default function useEtsLiveTransit(enabled, intervalMs = REFRESH_MS) {
       stop();
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [enabled, load, refresh]);
+  }, [enabled, load]);
 
   return state;
 }

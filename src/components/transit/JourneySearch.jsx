@@ -12,7 +12,6 @@ export default function JourneySearch({
   value,
   onChange,
   suggestions,
-  fallbackNote,
   searching,
   onPick,
   onSubmit,
@@ -111,20 +110,10 @@ export default function JourneySearch({
                 </button>
               )}
             </div>
-            {(showSuggestions || fallbackNote) && (
-              <ul className="absolute inset-x-0 top-full z-[1100] mt-1 max-h-64 overflow-y-auto rounded-lg border border-border/50 bg-card shadow-lg">
-                {fallbackNote && (
-                  <li className="border-b border-border/30 px-3 py-2 text-[11px] leading-snug text-muted-foreground">
-                    {fallbackNote}
-                  </li>
-                )}
+            {showSuggestions && (
+              <ul className="absolute inset-x-0 top-full z-[1100] mt-1 max-h-56 overflow-y-auto rounded-lg border border-border/50 bg-card shadow-lg">
                 {suggestions.map((place, index) => (
                   <li key={`${place.kind}-${place.id || place.lat}-${index}`}>
-                    {place.group && place.group !== suggestions[index - 1]?.group && (
-                      <p className="px-3 pb-0.5 pt-2 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
-                        {place.group}
-                      </p>
-                    )}
                     <button
                       type="button"
                       onClick={() => onPick(place)}
@@ -135,15 +124,10 @@ export default function JourneySearch({
                       ) : (
                         <MapPin className="mt-0.5 h-3 w-3 flex-shrink-0 text-accent" />
                       )}
-                      <span className="min-w-0 flex-1">
+                      <span className="min-w-0">
                         <span className="block truncate text-[13px] font-semibold text-foreground">{place.name}</span>
                         <span className="block truncate text-[11px] text-muted-foreground">{place.address}</span>
                       </span>
-                      {place.chip && (
-                        <span className="mt-0.5 flex-shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-bold text-muted-foreground">
-                          {place.chip}
-                        </span>
-                      )}
                     </button>
                   </li>
                 ))}
