@@ -30,8 +30,12 @@ import JourneySearch from '@/components/transit/JourneySearch';
 import JourneyTimeline from '@/components/transit/JourneyTimeline';
 import JourneyBottomBar from '@/components/transit/JourneyBottomBar';
 import StartPointSheet from '@/components/transit/StartPointSheet';
+import JourneyTimeSheet from '@/components/transit/JourneyTimeSheet';
 import useStartPoint from '@/hooks/useStartPoint';
 import { saveJourney } from '@/lib/startPoint';
+import { useLanguage } from '@/lib/i18n/LanguageProvider';
+import { edmontonNow } from '@/lib/edmontonTime';
+import { timeChoiceLabel } from '@/lib/journeyTime';
 
 const MODES = [
   { id: 'driving', label: 'Car', icon: Fuel },
@@ -110,6 +114,15 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   const [journeyIndex, setJourneyIndex] = useState(0);
   const [journeyStarted, setJourneyStarted] = useState(false);
   const [journeySaved, setJourneySaved] = useState(false);
+
+  // When the journey runs: leave now, leave at a time, arrive by one, or the
+  // last departures of the evening. All of it in Edmonton's clock.
+  const { t, lang } = useLanguage();
+  const [timeChoice, setTimeChoice] = useState(() => {
+    const now = edmontonNow();
+    return { mode: 'leave', seconds: now.seconds, dateKey: now.dateKey, isNow: true };
+  });
+  const [timeSheet, setTimeSheet] = useState(false);
 
   // Location is explained in the page first; nothing is requested until Allow,
   // and Not now leaves the planner fully usable with a typed start point.
@@ -393,11 +406,12 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     };
   }, [toQuery, isEdmonton, city, province]);
 
-  const planJourneyTo = async (destination) => {
+  const planJourneyTo = async (destination, choice) => {
     if (!start) {
       setStartSheet(true);
       return;
     }
+    const when = choice || timeChoice;
     let target = destination || (endCoords ? { name: endInput, lat: endCoords[0], lng: endCoords[1] } : null);
     if (!target && toQuery.trim()) {
       const coords = await geocodeAddress(toQuery);
@@ -416,6 +430,10 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
         action: 'journey',
         from: { name: start.name, lat: start.lat, lng: start.lng },
         to: { name: target.name, lat: target.lat, lng: target.lng },
+        mode: when.mode,
+        // "Leave now" leaves the clock to the schedule server, so the search
+        // always starts from the real Edmonton time.
+        ...(when.isNow ? {} : { clock: when.seconds }),
       });
       const options = data?.options || [];
       setJourney({
@@ -584,6 +602,9 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
           onSubmit={() => planJourneyTo()}
           loading={journey.loading}
           disabled={!isEdmonton}
+          timeLabel={timeChoiceLabel(timeChoice, lang, t, edmontonNow())}
+          timeAria={t('journey.time.open')}
+          onOpenTime={() => setTimeSheet(true)}
           note={
             isEdmonton
               ? 'Planned from the City of Edmonton schedule, with live bus positions when a bus is reporting.'
@@ -860,6 +881,17 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
         onPick={pickStart}
         city={city}
         province={province}
+      />
+
+      <JourneyTimeSheet
+        open={timeSheet}
+        value={timeChoice}
+        onClose={() => setTimeSheet(false)}
+        onApply={(next) => {
+          setTimeChoice(next);
+          setTimeSheet(false);
+          planJourneyTo(undefined, next);
+        }}
       />
     </>
   );

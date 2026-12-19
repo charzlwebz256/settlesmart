@@ -1,4 +1,4 @@
-import { Loader2, MapPin, Search, X } from 'lucide-react';
+import { ChevronDown, Clock, Loader2, MapPin, Search, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const inputClass =
@@ -18,6 +18,9 @@ export default function JourneySearch({
   loading,
   disabled,
   note,
+  timeLabel,
+  timeAria,
+  onOpenTime,
 }) {
   const showSuggestions = suggestions.length > 0;
 
@@ -109,6 +112,20 @@ export default function JourneySearch({
             )}
           </div>
         </div>
+
+        {onOpenTime && (
+          <button
+            type="button"
+            onClick={onOpenTime}
+            aria-haspopup="dialog"
+            aria-label={timeAria || timeLabel}
+            className="flex min-h-[44px] w-full items-center gap-2 rounded-xl border border-border/60 bg-background px-3 py-2 text-left transition-colors hover:bg-muted"
+          >
+            <Clock className="h-4 w-4 flex-shrink-0 text-primary" />
+            <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-foreground">{timeLabel}</span>
+            <ChevronDown className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
+          </button>
+        )}
 
         <button
           type="button"

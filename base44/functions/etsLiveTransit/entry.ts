@@ -246,7 +246,13 @@ export default async function (req) {
       if (action === 'journey') {
         return Response.json({
           ready: true,
-          ...planJourney(loaded.index, loaded.tripIds, { from: body?.from, to: body?.to, now: body?.now }),
+          ...planJourney(loaded.index, loaded.tripIds, {
+            from: body?.from,
+            to: body?.to,
+            now: body?.now,
+            mode: body?.mode,
+            clock: body?.clock,
+          }),
         });
       }
 

@@ -10,6 +10,7 @@ const HORIZON_S = 2 * 60 * 60;
 const MAX_OPTIONS = 4;
 const DAY_S = 24 * 60 * 60;
 const MAX_TRANSFER_CANDIDATES = 600;
+const EVENING_S = 20 * 60 * 60;
 
 function haversine(lat1, lon1, lat2, lon2) {
   const radius = 6371000;
@@ -200,26 +201,32 @@ function stopsAtSamePlace(index, stopId, metres = 150) {
   return out;
 }
 
-// The first scheduled departure at this stop that the rider can still catch.
-function nextDeparture(index, key, stopIndex, ready) {
+// The scheduled departure to take from this stop inside [ready, limit]: the
+// first one a rider can still catch, or the last one that fits the window when
+// the search reads backwards from an arrival time.
+function nextDeparture(index, key, stopIndex, ready, pick = 'first', limit = ready + HORIZON_S) {
   const deps = index?.departures?.[key];
   const times = index?.durations?.[key];
   if (!Array.isArray(deps) || deps.length < 2 || !Array.isArray(times)) return null;
   const offset = times[stopIndex];
   if (!Number.isFinite(offset)) return null;
-  const latest = ready + HORIZON_S;
+  let found = null;
   for (let i = 0; i < deps.length; i += 2) {
     const first = deps[i];
     if (!Number.isFinite(first)) continue;
     let at = first + offset;
     if (at < ready) at += DAY_S;
-    if (at < ready || at > latest) continue;
+    if (at < ready || at > limit) continue;
+    if (pick === 'last') {
+      found = { at, trip: deps[i + 1] };
+      continue;
+    }
     return { at, trip: deps[i + 1] };
   }
-  return null;
+  return found;
 }
 
-function buildDirect(index, tripIds, best, from, to, now) {
+function buildDirect(index, tripIds, best, from, to, now, waitBase) {
   const times = index.durations[best.key];
   const sequence = index.routeStops[best.key];
   const alight = stopPoint(index, sequence[best.j]);
@@ -248,19 +255,22 @@ function buildDirect(index, tripIds, best, from, to, now) {
   }
 
   const arrive = best.dep.at + rideS + finalS;
+  const depart = best.dep.at - walkS;
   return {
     kind: 'direct',
     sig: `d:${best.key}:${best.i}:${best.j}`,
     arrive,
-    total_minutes: Math.max(1, Math.round((arrive - now) / 60)),
+    depart,
+    total_minutes: Math.max(1, Math.round((arrive - depart) / 60)),
     arrive_at: clockLabel(arrive),
     depart_at: clockLabel(best.dep.at),
-    wait_minutes: Math.max(0, Math.round((best.dep.at - (now + walkS)) / 60)),
+    wait_minutes:
+      waitBase === null ? 0 : Math.max(0, Math.round((best.dep.at - (waitBase + walkS)) / 60)),
     legs,
   };
 }
 
-function buildTransfer(index, tripIds, found, from, to, now) {
+function buildTransfer(index, tripIds, found, from, to, now, waitBase) {
   const timesA = index.durations[found.a.key];
   const timesB = index.durations[found.b.key];
   const board = stopPoint(index, found.a.board.id);
@@ -304,14 +314,18 @@ function buildTransfer(index, tripIds, found, from, to, now) {
     legs.push(walkLeg(Math.max(1, Math.round(finalS / 60)), finalMetres, alight.name, to.name || 'Destination'));
   }
 
+  const arrive = found.arrive + finalS;
+  const depart = found.a.dep.at - walkS;
   return {
     kind: 'transfer',
     sig: `t:${found.a.key}:${found.b.key}:${found.b.jB}`,
-    arrive: found.arrive + finalS,
-    total_minutes: Math.max(1, Math.round((found.arrive + finalS - now) / 60)),
-    arrive_at: clockLabel(found.arrive + finalS),
+    arrive,
+    depart,
+    total_minutes: Math.max(1, Math.round((arrive - depart) / 60)),
+    arrive_at: clockLabel(arrive),
     depart_at: clockLabel(found.a.dep.at),
-    wait_minutes: Math.max(0, Math.round((found.a.dep.at - (now + walkS)) / 60)),
+    wait_minutes:
+      waitBase === null ? 0 : Math.max(0, Math.round((found.a.dep.at - (waitBase + walkS)) / 60)),
     legs,
   };
 }
@@ -323,24 +337,55 @@ export function planJourney(index, tripIds, request) {
     return { options: [] };
   }
 
-  const now = Number.isFinite(Number(request?.now)) ? Number(request.now) : edmontonSeconds();
+  // Leaving at a time, arriving by one, or catching the last of the evening: the
+  // clock is Edmonton's, whatever the caller's device says.
+  const requestClock = Number.isFinite(Number(request?.clock)) ? Number(request.clock) : null;
+  const mode = request?.mode === 'arrive' || request?.mode === 'last' ? request.mode : 'leave';
+  const now = requestClock ?? (Number.isFinite(Number(request?.now)) ? Number(request.now) : edmontonSeconds());
+  const searchReady = mode === 'arrive' ? Math.max(0, now - HORIZON_S) : now;
+
   const boardStops = stopsNear(index, from);
   const alightStops = stopsNear(index, to);
   const sequences = index?.routeStops || {};
   const durations = index?.durations || {};
   const found = [];
 
-  // Walking the whole way is always an option when it is close enough.
+  // The departure to take from a stop for a ride ending at stop j: the first
+  // catchable one when leaving at a time, the last that still lands on time when
+  // arriving by one, and the final one of the evening for Last.
+  const chooseDeparture = (key, i, j, ready) => {
+    const times = durations[key];
+    if (!Array.isArray(times)) return null;
+    if (mode === 'arrive') {
+      const stop = index?.stops?.[sequences[key]?.[j]];
+      const finalS = stop ? walkSeconds(haversine(stop[1], stop[2], to.lat, to.lng)) : 0;
+      const latest = now - (times[j] - times[i]) - finalS;
+      if (latest < ready) return null;
+      return nextDeparture(index, key, i, ready, 'last', latest);
+    }
+    if (mode === 'last') {
+      // The evening's final departures, never the owl service after midnight.
+      const from_ = Math.max(ready, EVENING_S);
+      return nextDeparture(index, key, i, from_, 'last', DAY_S - 1);
+    }
+    return nextDeparture(index, key, i, ready, 'first', ready + HORIZON_S);
+  };
+  const waitBase = mode === 'leave' ? now : null;
+
+  // Walking the whole way is always an option when it is close enough. Arriving
+  // by a time means leaving earlier, so the walk still lands on time.
   const directMetres = haversine(from.lat, from.lng, to.lat, to.lng);
-  if (directMetres <= MAX_WALK_M) {
+  if (directMetres <= MAX_WALK_M && mode !== 'last') {
     const walkS = walkSeconds(directMetres);
+    const walkDepart = mode === 'arrive' ? now - walkS : now;
     found.push({
       kind: 'walk',
       sig: 'walk',
-      arrive: now + walkS,
+      arrive: walkDepart + walkS,
+      depart: walkDepart,
       total_minutes: Math.max(1, Math.round(walkS / 60)),
-      arrive_at: clockLabel(now + walkS),
-      depart_at: clockLabel(now),
+      arrive_at: clockLabel(walkDepart + walkS),
+      depart_at: clockLabel(walkDepart),
       wait_minutes: 0,
       legs: [
         walkLeg(Math.max(1, Math.round(walkS / 60)), directMetres, from.name || 'Start', to.name || 'Destination'),
@@ -366,12 +411,17 @@ export function planJourney(index, tripIds, request) {
           }
         }
         if (j < 0) return;
-        const dep = nextDeparture(index, key, i, now + walkSeconds(board.metres));
+        const dep = chooseDeparture(key, i, j, searchReady + walkSeconds(board.metres));
         if (!dep) return;
         const arrive = dep.at + (times[j] - times[i]);
-        if (!best || arrive < best.arrive) best = { key, i, j, board, dep, arrive };
+        // Leaving at a time keeps the soonest arrival; arriving by one keeps the
+        // latest departure that still lands in time.
+        const better =
+          !best ||
+          (mode === 'arrive' ? arrive > best.arrive : mode === 'last' ? dep.at > best.dep.at : arrive < best.arrive);
+        if (better) best = { key, i, j, board, dep, arrive };
       });
-      if (best) found.push(buildDirect(index, tripIds, best, from, to, now));
+      if (best) found.push(buildDirect(index, tripIds, best, from, to, now, waitBase));
     });
 
     // One transfer at a shared stop.
@@ -396,12 +446,15 @@ export function planJourney(index, tripIds, request) {
       });
       if (!start) return;
 
-      const depA = nextDeparture(index, keyA, start.i, now + walkSeconds(start.board.metres));
-      if (!depA) return;
+      const readyA = searchReady + walkSeconds(start.board.metres);
 
       for (let k = start.i + 1; k < seqA.length - 1; k += 1) {
         if (candidates >= MAX_TRANSFER_CANDIDATES) break;
         const transferStop = seqA[k];
+        // Each possible transfer stop gets its own departure, so an arrival
+        // deadline can still be met by boarding a little earlier.
+        const depA = chooseDeparture(keyA, start.i, k, readyA);
+        if (!depA) continue;
         const arriveK = depA.at + (timesA[k] - timesA[start.i]);
         const onwards = [];
         stopsAtSamePlace(index, transferStop).forEach((nearId) => {
@@ -423,7 +476,7 @@ export function planJourney(index, tripIds, request) {
             }
           }
           if (jB < 0) continue;
-          const depB = nextDeparture(index, keyB, kB, arriveK + TRANSFER_BUFFER_S);
+          const depB = chooseDeparture(keyB, kB, jB, arriveK + TRANSFER_BUFFER_S);
           if (!depB) continue;
           candidates += 1;
           found.push(
@@ -438,7 +491,8 @@ export function planJourney(index, tripIds, request) {
               },
               from,
               to,
-              now
+              now,
+              waitBase
             )
           );
           break;
@@ -447,14 +501,20 @@ export function planJourney(index, tripIds, request) {
     });
   }
 
-  found.sort((a, b) => a.arrive - b.arrive);
+  // Arriving by a time keeps only the journeys that land in time, latest first.
+  const inTime = mode === 'arrive' ? found.filter((option) => option.arrive <= now + 30) : found;
+  if (mode === 'last') inTime.sort((a, b) => b.depart - a.depart);
+  // The quickest way to land in time comes first, then the latest arrival.
+  else if (mode === 'arrive') inTime.sort((a, b) => a.total_minutes - b.total_minutes || b.arrive - a.arrive);
+  else inTime.sort((a, b) => a.arrive - b.arrive);
+
   const seen = new Set();
   const options = [];
-  found.forEach((option) => {
+  inTime.forEach((option) => {
     if (seen.has(option.sig)) return;
     seen.add(option.sig);
     options.push(option);
   });
 
-  return { options: options.slice(0, MAX_OPTIONS), now: clockLabel(now) };
+  return { options: options.slice(0, MAX_OPTIONS), now: clockLabel(now), mode };
 }
