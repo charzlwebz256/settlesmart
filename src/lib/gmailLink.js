@@ -9,7 +9,9 @@ export function gmailComposeUrl({ to, subject = '', body = '' }) {
   return `https://mail.google.com/mail/?${params.toString()}`;
 }
 
-export const ADMIN_EMAIL = 'charzlwebz256@gmail.com';
+// Public support and contact address used by the footer, FAQ, Support Us and
+// Terms pages. The owner's private inbox is set separately in the backend.
+export const ADMIN_EMAIL = 'hello@mysettlesmart.com';
 
 export const FEEDBACK_URL = gmailComposeUrl({
   to: ADMIN_EMAIL,

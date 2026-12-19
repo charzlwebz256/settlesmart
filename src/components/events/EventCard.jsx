@@ -1,8 +1,11 @@
-import { Calendar, CalendarPlus, Clock, MapPin, Globe, Bookmark, BookmarkCheck, ExternalLink, Users, Bell, BellRing } from 'lucide-react';
+import { useState } from 'react';
+import { Calendar, Clock, MapPin, Globe, Bookmark, BookmarkCheck, ExternalLink, Users, Bell, BellRing } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { format, parseISO } from 'date-fns';
+import EventCalendarActions from '@/components/events/EventCalendarActions';
+import EventDetailDialog from '@/components/events/EventDetailDialog';
 
 const categoryConfig = {
   workshop: { color: 'bg-blue-500/10 text-blue-600', label: 'Workshop' },
@@ -16,31 +19,9 @@ const categoryConfig = {
   orientation: { color: 'bg-teal-500/10 text-teal-600', label: 'Orientation' },
 };
 
-// All-day Google Calendar entry for the event date, so the deadline lands in the
-// user's own calendar without any account connection.
-function googleCalendarUrl(event) {
-  const day = (event.date || '').replace(/-/g, '');
-  if (!/^\d{8}$/.test(day)) return null;
-  const next = new Date(`${event.date}T00:00:00`);
-  if (Number.isNaN(next.getTime())) return null;
-  next.setDate(next.getDate() + 1);
-  const params = new URLSearchParams({
-    action: 'TEMPLATE',
-    text: event.title || 'SettleSmart event',
-    dates: `${day}/${format(next, 'yyyyMMdd')}`,
-    details: [
-      event.description,
-      event.organizer ? `Organizer: ${event.organizer}` : '',
-      event.registration_url,
-    ].filter(Boolean).join('\n\n'),
-    location: event.is_online ? (event.online_link || 'Online event') : (event.location || ''),
-  });
-  return `https://calendar.google.com/calendar/render?${params.toString()}`;
-}
-
 export default function EventCard({ event, saved, onSave, onSetReminder }) {
   const config = categoryConfig[event.category] || categoryConfig.community;
-  const calendarUrl = googleCalendarUrl(event);
+  const [detailOpen, setDetailOpen] = useState(false);
 
   let dateDisplay = '';
   try {
@@ -59,7 +40,13 @@ export default function EventCard({ event, saved, onSave, onSetReminder }) {
             {event.is_free && <Badge className="text-[10px] border-0 bg-green-500/10 text-green-600">Free</Badge>}
             {event.is_online && <Badge className="text-[10px] border-0 bg-sky-500/10 text-sky-600">Online</Badge>}
           </div>
-          <h3 className="font-heading font-bold text-sm leading-snug">{event.title}</h3>
+          <button
+            type="button"
+            onClick={() => setDetailOpen(true)}
+            className="text-left font-heading font-bold text-sm leading-snug hover:text-primary transition-colors"
+          >
+            {event.title}
+          </button>
           {event.organizer && <p className="text-[11px] text-muted-foreground mt-0.5">{event.organizer}</p>}
         </div>
         <div className="flex items-center gap-1">
@@ -136,20 +123,11 @@ export default function EventCard({ event, saved, onSave, onSetReminder }) {
             Set Reminder
           </Button>
         )}
-        {calendarUrl && (
-          <a
-            href={calendarUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Add this event to Google Calendar"
-            aria-label="Add this event to Google Calendar"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-border/60 px-2.5 h-8 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/30 hover:text-primary"
-          >
-            <CalendarPlus className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Calendar</span>
-          </a>
-        )}
       </div>
+
+      <EventCalendarActions event={event} />
+
+      <EventDetailDialog event={event} open={detailOpen} onOpenChange={setDetailOpen} />
     </div>
   );
 }

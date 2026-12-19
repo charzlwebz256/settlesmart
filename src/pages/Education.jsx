@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { base44 } from '@/api/base44Client';
 import { Phone, Globe, MapPin, Mail, ExternalLink, GraduationCap, BadgeCheck, BookOpen, Sparkles, Info } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getOrgLogo } from '@/lib/orgLogos';
@@ -137,18 +139,40 @@ function Section({ icon: Icon, title, intro, children }) {
 
 export default function Education() {
   const { province: detectedProvince } = useLocation_();
-  const [province, setProvince] = useState('Alberta');
+  const [province, setProvince] = useState('all');
   const [cityFilter, setCityFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
   const [newcomerOnly, setNewcomerOnly] = useState(false);
   const pickedRef = useRef(false);
 
-  // Start on the province the visitor is actually in, unless they pick another.
+  // The province saved in the visitor's own profile takes priority, then the
+  // province we detect from their location, unless they pick another one.
+  const { data: savedProvince } = useQuery({
+    queryKey: ['educationSavedProvince'],
+    queryFn: async () => {
+      const me = await base44.auth.me().catch(() => null);
+      if (!me) return null;
+      const page = await base44.entities.UserProfile.filter(
+        { created_by_id: me.id },
+        { sort: '-updated_date', limit: 1 }
+      );
+      return page?.items?.[0]?.province || null;
+    },
+  });
+
   useEffect(() => {
     if (pickedRef.current) return;
-    const detected = matchProvince(detectedProvince);
-    if (detected) setProvince(detected);
-  }, [detectedProvince]);
+    const chosen = matchProvince(savedProvince) || matchProvince(detectedProvince);
+    if (chosen) setProvince(chosen);
+  }, [savedProvince, detectedProvince]);
+
+  const pickProvince = (value) => {
+    pickedRef.current = true;
+    setProvince(value);
+    setCityFilter('all');
+    setTypeFilter('all');
+    setNewcomerOnly(false);
+  };
 
   const filtered = institutions.filter(i => {
     const cityMatch = cityFilter === 'all' || i.city === cityFilter;
@@ -177,13 +201,24 @@ export default function Education() {
           </h2>
           <p className="text-xs text-muted-foreground mb-4 leading-snug">
             Detailed campus listings are available for Alberta. For every other province and territory we link the official
-            provincial directory.
+            provincial directory. Choose All to see every listing on this page.
           </p>
           <div className="flex flex-wrap gap-1.5">
+            <button
+              onClick={() => pickProvince('all')}
+              className={cn(
+                "px-3 py-1.5 min-h-[36px] rounded-xl text-xs font-semibold transition-all border",
+                province === 'all'
+                  ? "bg-primary text-primary-foreground border-primary"
+                  : "bg-card border-border/50 text-muted-foreground hover:border-primary/30"
+              )}
+            >
+              All provinces
+            </button>
             {PROVINCES.map(p => (
               <button
                 key={p}
-                onClick={() => { pickedRef.current = true; setProvince(p); setCityFilter('all'); setTypeFilter('all'); setNewcomerOnly(false); }}
+                onClick={() => pickProvince(p)}
                 className={cn(
                   "px-3 py-1.5 min-h-[36px] rounded-xl text-xs font-semibold transition-all border",
                   province === p
@@ -200,7 +235,7 @@ export default function Education() {
         {/* Searchable scholarship and tuition funding finder */}
         <ScholarshipSearch initialProvince={scholarshipProvinceFor(province)} />
 
-        {province === 'Alberta' ? (
+        {province === 'Alberta' || province === 'all' ? (
           <>
             {/* Filters */}
             <div className="space-y-2">
@@ -229,7 +264,10 @@ export default function Education() {
                   <BadgeCheck className="w-3.5 h-3.5" /> Newcomer friendly
                 </button>
               </div>
-              <p className="text-xs text-muted-foreground">{filtered.length} institution{filtered.length !== 1 ? 's' : ''} found</p>
+              <p className="text-xs text-muted-foreground">
+                {filtered.length} institution{filtered.length !== 1 ? 's' : ''} found
+                {province === 'all' ? ' across the listings on this page' : ` in ${province}`}
+              </p>
             </div>
 
             <div className="flex items-start gap-2 text-[11px] text-muted-foreground bg-muted/40 rounded-xl p-3 leading-snug">
@@ -239,6 +277,21 @@ export default function Education() {
                 students usually pay more. Confirm the exact fee with the institution before applying.
               </p>
             </div>
+
+            {filtered.length === 0 && (
+              <div className="bg-card rounded-2xl border border-border/50 p-8 text-center">
+                <p className="font-heading font-bold text-sm">No institutions match these filters</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Try another city or type, or clear the filters to see everything again.
+                </p>
+                <button
+                  onClick={() => pickProvince('all')}
+                  className="mt-3 text-xs font-semibold text-primary hover:underline"
+                >
+                  Clear the filter
+                </button>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {filtered.map((inst, i) => {
@@ -314,7 +367,23 @@ export default function Education() {
             title={`Institutions in ${province}`}
             intro="Use the official provincial directory to compare institutions, programs and tuition for this province or territory."
           >
-            <ResourceList items={PROVINCE_FINDERS[province] || []} />
+            <p className="text-xs text-muted-foreground mb-2">
+              {(PROVINCE_FINDERS[province] || []).length} official resource
+              {(PROVINCE_FINDERS[province] || []).length !== 1 ? 's' : ''} for {province}
+            </p>
+            {(PROVINCE_FINDERS[province] || []).length === 0 ? (
+              <div className="text-center py-4">
+                <p className="text-sm font-semibold">No directory is listed for {province} yet</p>
+                <button
+                  onClick={() => pickProvince('all')}
+                  className="mt-2 text-xs font-semibold text-primary hover:underline"
+                >
+                  Clear the filter
+                </button>
+              </div>
+            ) : (
+              <ResourceList items={PROVINCE_FINDERS[province] || []} />
+            )}
             <p className="text-[11px] text-muted-foreground mt-3 leading-snug">
               Alberta has full campus listings on this page, select Alberta above to browse them.
             </p>
@@ -326,6 +395,16 @@ export default function Education() {
           title="Free language classes (LINC)"
           intro="Language Instruction for Newcomers to Canada (LINC) is free for eligible newcomers. Assessment is required before you start."
         >
+          {province !== 'all' && PROVINCE_FINDERS[province]?.[0] && (
+            <a
+              href={PROVINCE_FINDERS[province][0].url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mb-3 inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
+            >
+              Find language classes in {province} <ExternalLink className="w-3 h-3" />
+            </a>
+          )}
           <ResourceList items={LANGUAGE_PROGRAMS} />
         </Section>
 

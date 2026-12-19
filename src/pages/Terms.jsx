@@ -36,7 +36,7 @@ const SECTIONS = [
   },
   {
     title: '9. Contact',
-    body: 'Questions about these terms or a privacy concern? Email the site admin at charzlwebz256@gmail.com.',
+    body: 'Questions about these terms or a privacy concern? Email us at hello@mysettlesmart.com.',
   },
 ];
 

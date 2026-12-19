@@ -36,7 +36,8 @@ export default function Events() {
   const queryClient = useQueryClient();
   const [selectedDate, setSelectedDate] = useState(startOfDay(new Date()));
   const [category, setCategory] = useState('all');
-  const [viewAll, setViewAll] = useState(false);
+  const [viewAll, setViewAll] = useState(true);
+  const [past, setPast] = useState(false);
   const [calView, setCalView] = useState('strip'); // 'strip' | 'month' | 'year'
   const [showAddModal, setShowAddModal] = useState(false);
   const { city, province, isDetecting: cityLoading } = useLocation_();
@@ -151,25 +152,32 @@ export default function Events() {
       const catMatch = category === 'all' || e.category === category;
       const cityMatch = !city || e.city?.toLowerCase() === city.toLowerCase() || !e.city;
       let dateMatch = true;
-      if (!viewAll) {
+      if (!viewAll && !past) {
         try { dateMatch = isSameDay(parseISO(e.date), selectedDate); } catch { dateMatch = false; }
       }
       return catMatch && dateMatch && cityMatch;
     });
-  }, [events, category, selectedDate, viewAll, city]);
+  }, [events, category, selectedDate, viewAll, past, city]);
 
   // "All upcoming" means from today onwards, never a list that opens on past events.
   const todayKey = format(new Date(), 'yyyy-MM-dd');
 
-  // Everything shown for the chosen day (or every upcoming item), with the
-  // community category and city filters still applied.
+  // Everything shown for the chosen day, every upcoming item from today, or the
+  // past list. Past events only ever appear in their own view, newest first.
   const dayItems = useMemo(() => {
-    const base = viewAll
-      ? calendarItems.filter((item) => item.kind !== 'holiday' && item.date >= todayKey)
-      : itemsByDate[selectedKey] || [];
+    let base;
+    if (past) {
+      base = calendarItems
+        .filter((item) => item.kind !== 'holiday' && item.date < todayKey)
+        .sort((a, b) => b.date.localeCompare(a.date) || (b.time || '').localeCompare(a.time || ''));
+    } else if (viewAll) {
+      base = calendarItems.filter((item) => item.kind !== 'holiday' && item.date >= todayKey);
+    } else {
+      base = itemsByDate[selectedKey] || [];
+    }
     const allowed = new Set(filtered.map((event) => event.id));
     return base.filter((item) => item.kind !== 'community' || allowed.has(item.event.id));
-  }, [viewAll, calendarItems, itemsByDate, selectedKey, filtered, todayKey]);
+  }, [past, viewAll, calendarItems, itemsByDate, selectedKey, filtered, todayKey]);
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-6 pb-8">
@@ -262,7 +270,7 @@ export default function Events() {
           <div className="bg-card rounded-2xl border border-border/50 p-4">
             <CalendarStrip
               selectedDate={selectedDate}
-              onSelectDate={(d) => { setSelectedDate(d); setViewAll(false); }}
+              onSelectDate={(d) => { setSelectedDate(d); setViewAll(false); setPast(false); }}
               itemsByDate={itemsByDate}
             />
           </div>
@@ -270,13 +278,13 @@ export default function Events() {
           <MonthCalendarView
             itemsByDate={itemsByDate}
             selectedDate={selectedDate}
-            onSelectDate={(d) => { setSelectedDate(d); setViewAll(false); }}
+            onSelectDate={(d) => { setSelectedDate(d); setViewAll(false); setPast(false); }}
           />
         ) : (
           <YearCalendarView
             itemsByDate={itemsByDate}
             selectedDate={selectedDate}
-            onSelectDate={(d) => { setSelectedDate(d); setViewAll(false); }}
+            onSelectDate={(d) => { setSelectedDate(d); setViewAll(false); setPast(false); }}
           />
         )}
       </div>
@@ -285,22 +293,29 @@ export default function Events() {
       <div className="flex items-center justify-between mb-3">
         <div className="flex gap-2">
           <button
-            onClick={() => setViewAll(false)}
+            onClick={() => { setPast(false); setViewAll(false); }}
             className={cn("text-xs px-3 py-1.5 rounded-lg font-medium transition-all",
-              !viewAll ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-muted/80")}
+              !viewAll && !past ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-muted/80")}
           >
             Selected Day
           </button>
           <button
-            onClick={() => setViewAll(true)}
+            onClick={() => { setPast(false); setViewAll(true); }}
             className={cn("text-xs px-3 py-1.5 rounded-lg font-medium transition-all",
-              viewAll ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-muted/80")}
+              viewAll && !past ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-muted/80")}
           >
             All Upcoming
           </button>
+          <button
+            onClick={() => { setPast(true); setViewAll(true); }}
+            className={cn("text-xs px-3 py-1.5 rounded-lg font-medium transition-all",
+              past ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-muted/80")}
+          >
+            Past events
+          </button>
         </div>
         <div className="flex items-center gap-2">
-          {!viewAll && (
+          {!viewAll && !past && (
             <span className="text-xs font-semibold text-primary bg-primary/10 px-2 py-1 rounded-lg">
               {format(selectedDate, 'EEE, MMM d')}
             </span>
@@ -310,7 +325,7 @@ export default function Events() {
       </div>
 
       {/* Selected Date Header */}
-      {!viewAll && (
+      {!viewAll && !past && (
         <div className="mb-4">
           <div className="bg-card rounded-xl border border-border/50 p-3 flex items-center gap-3">
             <CalendarDays className="w-5 h-5 text-primary" />
@@ -353,9 +368,15 @@ export default function Events() {
       ) : dayItems.length === 0 ? (
         <div className="text-center py-16">
           <div className="text-4xl mb-4">📅</div>
-          <h3 className="font-heading font-bold text-lg mb-2">No events found</h3>
+          <h3 className="font-heading font-bold text-lg mb-2">
+            {past ? 'No past events found' : 'No events found'}
+          </h3>
           <p className="text-muted-foreground text-sm">
-            {viewAll ? 'Try a different category filter.' : 'No events on this day. Try "All Upcoming" or another date.'}
+            {past
+              ? 'There are no earlier events with this category filter.'
+              : viewAll
+                ? 'No upcoming events match this filter. Try another category, or check Past events.'
+                : 'No events on this day. Try "All Upcoming" or another date.'}
           </p>
         </div>
       ) : (
