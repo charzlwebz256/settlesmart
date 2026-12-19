@@ -5,7 +5,6 @@ import {
   LocateFixed,
   Navigation,
   Map as MapIcon,
-  MapPinOff,
   Mountain,
   Satellite,
   Bus,
@@ -14,6 +13,7 @@ import { cn } from '@/lib/utils';
 import { loadGoogleMaps, onMapsAuthFailure } from '@/lib/googleMaps';
 import { bearingBetween, distanceMeters } from '@/lib/geo';
 import DirectionArrow from '@/components/transit/DirectionArrow';
+import OsmMap from '@/components/transit/OsmMap';
 import { busKey, isDim, shortLabel } from '@/lib/etsLive';
 import { metersBetween, pathLength, pointAlong, roadPath } from '@/lib/busMotion';
 
@@ -179,8 +179,7 @@ export default function SmartMap({
   const lastPanAt = useRef(0);
   followRef.current = follow;
   followBusRef.current = followBusKey || null;
-  const [attempt, setAttempt] = useState(0);
-  const autoRetried = useRef(false);
+
 
   // A rejected key or referrer would otherwise leave Google's own error panel on screen.
   useEffect(() => onMapsAuthFailure(() => setFailure('auth-failed')), []);
@@ -205,41 +204,13 @@ export default function SmartMap({
       .catch((error) => {
         if (!alive) return;
         const kind = ['missing-key', 'auth-failed'].includes(error?.message) ? error.message : 'load-failed';
-        // A slow phone connection often trips the first attempt, so try once more
-        // on our own before asking the rider to tap anything.
-        if (kind === 'load-failed' && !autoRetried.current) {
-          autoRetried.current = true;
-          setTimeout(() => {
-            if (alive) setAttempt((n) => n + 1);
-          }, 1500);
-          return;
-        }
         // Keep a key rejection reported by Google itself rather than downgrading it.
         setFailure((current) => current || kind);
       });
     return () => {
       alive = false;
     };
-  }, [attempt]);
-
-  const retry = () => {
-    if (containerRef.current) containerRef.current.innerHTML = '';
-    overlays.current = { user: null, accuracy: null, route: null, routeLines: [], routeStops: [], points: [] };
-    if (busFrame.current) cancelAnimationFrame(busFrame.current);
-    busFrame.current = 0;
-    busMarkers.current.clear();
-    busIcons.current.clear();
-    busMotion.current.clear();
-    stopsLayer.current = null;
-    routeShapeLine.current = null;
-    mapRef.current = null;
-    mapsRef.current = null;
-    autoRetried.current = false;
-    setReady(false);
-    setFailure(null);
-    setCentred(false);
-    setAttempt((n) => n + 1);
-  };
+  }, []);
 
   useEffect(() => {
     if (!ready || !containerRef.current || mapRef.current) return;
@@ -266,15 +237,23 @@ export default function SmartMap({
       const anchor = userPosition || (startCoords ? { lat: startCoords[0], lng: startCoords[1] } : null);
 
       // One finger pans the map everywhere, phone included.
-      const map = new maps.Map(container, {
-        center: anchor || FALLBACK_CENTER,
-        zoom: anchor ? 15 : 12,
-        disableDefaultUI: true,
-        gestureHandling: 'greedy',
-        clickableIcons: false,
-        mapTypeId: 'roadmap',
-        keyboardShortcuts: false,
-      });
+      let map;
+      try {
+        map = new maps.Map(container, {
+          center: anchor || FALLBACK_CENTER,
+          zoom: anchor ? 15 : 12,
+          disableDefaultUI: true,
+          gestureHandling: 'greedy',
+          clickableIcons: false,
+          mapTypeId: 'roadmap',
+          keyboardShortcuts: false,
+        });
+      } catch (_error) {
+        // Google accepted the script but will not draw: the OpenStreetMap map
+        // takes over instead of leaving an empty box.
+        setFailure((current) => current || 'load-failed');
+        return;
+      }
       mapRef.current = map;
 
       map.addListener('click', (event) => {
@@ -782,38 +761,47 @@ export default function SmartMap({
   const destinationBearing = userPosition && destination ? bearingBetween(userPosition, destination) : null;
   const destinationDistance = userPosition && destination ? distanceMeters(userPosition, destination) : null;
 
+  // Google refused the key or could not be reached: the rider still gets a real
+  // map of their journey, drawn from OpenStreetMap instead of an empty panel.
+  if (failure) {
+    return (
+      <OsmMap
+        userPosition={userPosition}
+        accuracy={accuracy}
+        startCoords={startCoords}
+        endCoords={endCoords}
+        routeLegs={routeLegs}
+        routePath={routePath}
+        nearbyStops={nearbyStops}
+        indexStops={indexStops}
+        liveVehicles={liveVehicles}
+        focus={focus}
+        onPickDestination={onPickDestination}
+        onPinSelect={onPinSelect}
+        onVehicleSelect={onVehicleSelect}
+        onZoomChange={onZoomChange}
+        showStops={showStops}
+        stopsPinned={stopsPinned}
+        onToggleStops={onToggleStops}
+        onLocate={onLocate}
+        locating={locating}
+        navigating={navigating}
+        tracking={tracking}
+        followBusKey={followBusKey}
+      />
+    );
+  }
+
   return (
     <div className="relative h-full min-h-[280px] w-full overflow-hidden bg-muted">
       <div ref={containerRef} className="absolute inset-0" aria-label="Transit map" />
 
-      {(failure || !ready) && (
+      {!ready && (
         <div className="absolute inset-0 flex items-center justify-center bg-muted p-4">
-          {failure ? (
-            <div className="max-w-sm rounded-2xl border border-border/60 bg-card p-5 text-center shadow-sm">
-              <MapPinOff className="mx-auto mb-2 h-6 w-6 text-primary" />
-              <p className="font-heading text-sm font-semibold">
-                {failure === 'missing-key' ? 'Google Maps key needed' : 'The map could not load here'}
-              </p>
-              <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-                {failure === 'missing-key'
-                  ? 'Add your Google Maps JavaScript API key in the dashboard under Secrets to switch the map on. Directions and nearby stops still work below.'
-                  : failure === 'auth-failed'
-                    ? `Google Maps refused the key for ${typeof window !== 'undefined' ? window.location.hostname : 'this site'}. Add that address to the key's allowed websites in Google Cloud, then tap Try again.`
-                    : 'The map service did not answer in time. Check your connection and tap Try again. Directions and nearby stops still work below.'}
-              </p>
-              <button
-                onClick={retry}
-                className="mt-3 rounded-xl border border-border/60 bg-card px-3 py-1.5 text-[11px] font-semibold text-primary transition-colors hover:bg-muted"
-              >
-                Try again
-              </button>
-            </div>
-          ) : (
-            <div className="flex flex-col items-center gap-2">
-              <Loader2 className="h-5 w-5 animate-spin text-primary" />
-              <p className="text-[11px] font-medium text-muted-foreground">Loading Google Maps…</p>
-            </div>
-          )}
+          <div className="flex flex-col items-center gap-2">
+            <Loader2 className="h-5 w-5 animate-spin text-primary" />
+            <p className="text-[11px] font-medium text-muted-foreground">Loading the map…</p>
+          </div>
         </div>
       )}
 

@@ -712,6 +712,9 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     );
   }, [destStops, stops, position?.lat, position?.lng]);
 
+  // A stable list, so the map's pins are not torn down and redrawn on every
+  // render while a journey is being followed.
+  const busStations = useMemo(() => activeRoute?.nearby_bus_stations || [], [activeRoute]);
   const destinationPoint = endCoords ? { lat: endCoords[0], lng: endCoords[1] } : null;
   // Only worth listing the destination's stops when it is not already next door.
   const showDestStops = Boolean(destinationPoint) && (!position || distanceMeters(position, destinationPoint) > 700);
@@ -885,7 +888,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
           routePath={routePath}
           routeLegs={routeLegs}
           nearbyStops={mapStops}
-          busStations={activeRoute?.nearby_bus_stations || []}
+          busStations={busStations}
           showStops={stopsVisible}
           stopsPinned={showStops}
           stopsLoading={stopsLoading || etsStops.loading}

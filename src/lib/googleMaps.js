@@ -28,7 +28,7 @@ function injectScript(key) {
       const fail = () => reject(new Error('load-failed'));
       existing.addEventListener('load', done, { once: true });
       existing.addEventListener('error', fail, { once: true });
-      setTimeout(() => reject(new Error('load-failed')), 20000);
+      setTimeout(() => reject(new Error('load-failed')), 8000);
     });
   }
 
@@ -42,14 +42,14 @@ function injectScript(key) {
     script.onerror = () => reject(new Error('load-failed'));
     document.head.appendChild(script);
     // A phone on a weak network can leave the request hanging; give up in time
-    // so the rider sees a retry instead of a spinner forever.
-    setTimeout(() => reject(new Error('load-failed')), 20000);
+    // so the rider gets the OpenStreetMap map instead of a spinner forever.
+    setTimeout(() => reject(new Error('load-failed')), 8000);
   });
 }
 
 // On a phone the maps namespace appears a moment after the script reports ready,
 // so wait for it instead of failing on the first look.
-async function waitForMaps(timeoutMs = 20000) {
+async function waitForMaps(timeoutMs = 8000) {
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
     if (authFailed) return null;
