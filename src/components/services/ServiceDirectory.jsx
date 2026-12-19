@@ -9,6 +9,8 @@ import ResourceFilters from './ResourceFilters';
 import ServiceCard from './ServiceCard';
 import ResourceDetailDialog from './ResourceDetailDialog';
 import { citiesFor } from '@/data/canadaLocations';
+import SavedCopyBanner from '@/components/offline/SavedCopyBanner';
+import { CACHE_KEYS, isOffline, readCache, saveCache } from '@/lib/offlineCache';
 
 const EMPTY_FILTERS = {
   search: '',
@@ -88,6 +90,12 @@ export default function ServiceDirectory({ initialProvince = '', initialCategory
     ? [...new Set([...citiesFor(filters.province), ...(citiesByProvince[filters.province] || [])])].sort()
     : [];
 
+  // The last results saved for this province and city, so a dropped signal
+  // shows a directory instead of a spinner.
+  const cacheKey = CACHE_KEYS.directory(filters.province, filters.city);
+  const savedCopy = useMemo(() => readCache(cacheKey), [cacheKey]);
+  const [offline, setOffline] = useState(() => isOffline());
+
   const queryKey = ['serviceDirectory', debouncedSearch, filters.province, filters.city, filters.category, filters.eligibility, filters.language, filters.cost];
 
   const { data: services = [], isLoading, isError, error, refetch } = useQuery({
@@ -118,7 +126,25 @@ export default function ServiceDirectory({ initialProvince = '', initialCategory
       const scoped = filters.city ? items.filter(s => !s.city || s.city === filters.city) : items;
       return scoped.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
     },
+    initialData: savedCopy?.data,
+    initialDataUpdatedAt: savedCopy ? new Date(savedCopy.savedAt).getTime() : undefined,
   });
+
+  // Keep the last successful answer for this place.
+  useEffect(() => {
+    if (services.length > 0 && !isLoading && !isError) saveCache(cacheKey, services);
+  }, [services, cacheKey, isLoading, isError]);
+
+  useEffect(() => {
+    const onOnline = () => setOffline(false);
+    const onOffline = () => setOffline(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
 
   const toggleSave = async (service) => {
     if (!requireAuth()) return;
@@ -135,6 +161,7 @@ export default function ServiceDirectory({ initialProvince = '', initialCategory
 
   return (
     <div>
+      {(offline || isError) && savedCopy?.savedAt && <SavedCopyBanner savedAt={savedCopy.savedAt} />}
       <ResourceFilters
         filters={filters}
         onChange={setFilters}
@@ -158,9 +185,9 @@ export default function ServiceDirectory({ initialProvince = '', initialCategory
             <div key={i} className="h-56 rounded-2xl border border-border/50 bg-card animate-pulse" />
           ))}
         </div>
-      ) : isError ? (
+      ) : isError && services.length === 0 ? (
         <div className="text-center py-14 rounded-2xl border border-border/50 bg-card">
-          <AlertTriangle className="w-7 h-7 text-destructive mx-auto mb-3" />
+          <AlertTriangle aria-hidden="true" className="w-7 h-7 text-destructive mx-auto mb-3" />
           <p className="font-heading font-semibold text-sm mb-1">We couldn't load the resource directory</p>
           <p className="text-xs text-muted-foreground mb-4">{error?.message || 'Please check your connection and try again.'}</p>
           <Button variant="outline" onClick={() => refetch()} className="rounded-xl gap-1.5">

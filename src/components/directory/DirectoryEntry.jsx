@@ -3,6 +3,7 @@ import { ChevronDown, ExternalLink, MapPin } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { institutionLogo } from '@/data/institutionLogos';
 import { officialLinks } from '@/data/officialLinks';
+import ReportListingButton from '@/components/reports/ReportListingButton';
 
 // One organisation: opens its details on hover, tap or keyboard focus.
 export default function DirectoryEntry({ item, categoryLabel, province, allowMap = true }) {
@@ -93,6 +94,10 @@ export default function DirectoryEntry({ item, categoryLabel, province, allowMap
                 <MapPin className="h-3 w-3" />
               </a>
             )}
+            <ReportListingButton
+              listing={{ id: item.name, name: item.name, type: 'directory' }}
+              className="rounded-lg border border-border/60 px-2 py-1 text-[11px]"
+            />
           </div>
         </div>
       </div>

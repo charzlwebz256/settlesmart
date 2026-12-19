@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { Search, X, CornerDownLeft, Sparkles, Home, Briefcase, CalendarDays, Info } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@/lib/utils';
+import { trapTab } from '@/lib/focusTrap';
 
 const CATEGORY_META = {
   quick: { label: 'Quick Tools', icon: Sparkles },
@@ -50,6 +51,23 @@ export default function GlobalSearch({ open, onClose }) {
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef(null);
+  const panelRef = useRef(null);
+  const previousFocus = useRef(null);
+
+  // The dialog keeps Tab inside it and hands the focus back to the search
+  // button when it closes.
+  useEffect(() => {
+    if (!open) return undefined;
+    previousFocus.current = document.activeElement;
+    const onKey = (event) => {
+      if (event.key === 'Tab') trapTab(panelRef.current, event);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      if (previousFocus.current && typeof previousFocus.current.focus === 'function') previousFocus.current.focus();
+    };
+  }, [open]);
 
   useEffect(() => {
     if (open) {
@@ -132,6 +150,10 @@ export default function GlobalSearch({ open, onClose }) {
           onClick={onClose}
         >
           <motion.div
+            ref={panelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Search SettleSmart"
             initial={{ opacity: 0, y: -12, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -12, scale: 0.98 }}

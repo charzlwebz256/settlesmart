@@ -1,16 +1,26 @@
+import { useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
 import LanguageSwitcher from '@/components/i18n/LanguageSwitcher';
 import { navHeading, navText } from '@/lib/navigationConfig';
+import useOverlayFocus from '@/hooks/useOverlayFocus';
 
 // Desktop dropdown panel: one column per group, headings identical to the
 // mobile sheet because both read the same config.
 export default function NavDropdown({ title, groups, pathname, onClose }) {
   const { t } = useLanguage();
+  const panelRef = useRef(null);
+  // Opens with the focus inside, keeps Tab in the panel, closes on Escape and
+  // hands the focus back to the button that opened it.
+  useOverlayFocus(true, panelRef, { onClose });
+
   return (
     <motion.div
+      ref={panelRef}
+      role="group"
+      aria-label={title}
       initial={{ opacity: 0, y: -4, x: '-50%' }}
       animate={{ opacity: 1, y: 0, x: '-50%' }}
       exit={{ opacity: 0, y: -4, x: '-50%' }}

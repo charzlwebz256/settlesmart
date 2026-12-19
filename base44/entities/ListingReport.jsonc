@@ -1,0 +1,94 @@
+{
+  "name": "ListingReport",
+  "type": "object",
+  "properties": {
+    "listing_id": {
+      "type": "string",
+      "description": "Stable key of the listing the report is about (record id, or its name for a bundled listing)"
+    },
+    "listing_name": {
+      "type": "string",
+      "description": "Name of the listing at the time it was reported"
+    },
+    "listing_type": {
+      "type": "string",
+      "description": "What kind of listing it is: service, organization, directory, institution, volunteer, nearby_service"
+    },
+    "issue_type": {
+      "type": "string",
+      "enum": [
+        "wrong_phone",
+        "wrong_address",
+        "wrong_hours",
+        "permanently_closed",
+        "wrong_website",
+        "other"
+      ],
+      "enumColors": [
+        "yellow",
+        "yellow",
+        "blue",
+        "red",
+        "blue",
+        "gray"
+      ],
+      "description": "What is wrong with the listing"
+    },
+    "details": {
+      "type": "string",
+      "maxLength": 1000,
+      "description": "Optional free-text detail from the person who reported it"
+    },
+    "page_path": {
+      "type": "string",
+      "description": "Page the report was filed from"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "new",
+        "reviewing",
+        "fixed"
+      ],
+      "enumColors": [
+        "yellow",
+        "blue",
+        "green"
+      ],
+      "default": "new",
+      "description": "Where the report stands"
+    },
+    "resolved_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the listing was marked fixed"
+    },
+    "resolved_by": {
+      "type": "string",
+      "description": "Who marked the listing fixed"
+    }
+  },
+  "required": [
+    "listing_id",
+    "listing_name",
+    "issue_type"
+  ],
+  "rls": {
+    "create": {},
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

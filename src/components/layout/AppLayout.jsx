@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { Menu, X, ChevronLeft, ChevronDown, Moon, Sun, LogIn, LogOut, ShieldAlert, Search } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
 import { useState, useRef, useCallback } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { useQuery } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
@@ -13,6 +13,7 @@ import { useLocation_ } from '@/lib/LocationContext';
 
 import GlobalSearch from '@/components/search/GlobalSearch';
 import NavDropdown from '@/components/layout/NavDropdown';
+import useOverlayFocus from '@/hooks/useOverlayFocus';
 import { NAV_BAR, ROOT_TABS, getActiveTab, visibleGroups, EMERGENCY_LINK, navText } from '@/lib/navigationConfig';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
 import { flushQueuedConsents } from '@/lib/consent';
@@ -32,6 +33,10 @@ export default function AppLayout() {
   const activeTab = getActiveTab(location.pathname);
   const isRootTab = ROOT_TABS.includes(location.pathname);
   const openNav = NAV_BAR.find(item => item.path === navMenu);
+  const accountMenuRef = useRef(null);
+  // The account menu takes the focus, keeps Tab inside it, closes on Escape and
+  // gives the focus back to the account button.
+  useOverlayFocus(menuOpen, accountMenuRef, { onClose: () => setMenuOpen(false) });
 
   // Scroll to top on every route change; any open dropdown closes with the page
   useEffect(() => {
@@ -118,7 +123,15 @@ export default function AppLayout() {
   });
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="min-h-screen bg-background flex flex-col">
+      {/* The first thing the keyboard reaches: straight past the header. */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[200] focus:rounded-xl focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-foreground focus:shadow-lg"
+      >
+        {t('a11y.skip')}
+      </a>
       {/* Top Bar */}
       <header ref={menuRef} className="sticky top-0 z-50 bg-card/80 backdrop-blur-xl border-b border-border/50 safe-top select-none overflow-x-clip">
         <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
@@ -132,7 +145,7 @@ export default function AppLayout() {
               Back
             </button>
           ) : (
-            <Link to="/" className="flex min-w-0 shrink-0 items-center gap-2.5">
+            <Link to="/" aria-label="SettleSmart, home" className="flex min-w-0 shrink-0 items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-primary flex items-center justify-center overflow-hidden">
                 <img src="https://media.base44.com/images/public/69f2dbb716d886c9c4ab31fc/34a7de8f6_generated_image.png" alt="SettleSmart logo" className="w-9 h-9 object-cover" />
               </div>
@@ -198,6 +211,8 @@ export default function AppLayout() {
             <button
               onClick={() => setSearchOpen(true)}
               aria-label="Search"
+              aria-haspopup="dialog"
+              aria-expanded={searchOpen}
               className="flex min-w-[44px] min-h-[44px] items-center justify-center rounded-lg transition-colors hover:bg-muted"
             >
               <Search className="w-5 h-5" />
@@ -220,7 +235,9 @@ export default function AppLayout() {
             <button
               className="p-2 rounded-lg hover:bg-muted min-w-[44px] min-h-[44px] flex items-center justify-center"
               onClick={() => setMenuOpen(!menuOpen)}
-              aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+              aria-label={menuOpen ? 'Close account menu' : 'Open account menu'}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
             >
               {menuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -231,6 +248,8 @@ export default function AppLayout() {
         <AnimatePresence>
           {menuOpen && (
             <motion.div
+              ref={accountMenuRef}
+              aria-label="Account"
               initial={{ opacity: 0, x: 40 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: 40 }}
@@ -271,7 +290,11 @@ export default function AppLayout() {
       </header>
 
       {/* Main */}
-      <main className="flex-1 overflow-x-hidden md:pb-0 pb-[calc(5rem+env(safe-area-inset-bottom))]">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 overflow-x-hidden md:pb-0 pb-[calc(5rem+env(safe-area-inset-bottom))]"
+      >
         <AnimatePresence mode="wait">
           <motion.div
             key={location.pathname}
@@ -303,5 +326,6 @@ export default function AppLayout() {
       <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
 
     </div>
+    </MotionConfig>
   );
 }

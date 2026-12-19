@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
 import LanguageSwitcher from '@/components/i18n/LanguageSwitcher';
 import { navHeading, navText } from '@/lib/navigationConfig';
+import { trapTab } from '@/lib/focusTrap';
 
 // Mobile bottom sheet: full-width rows, group headings and order shared with the
 // desktop dropdown. Escape closes, Tab is trapped inside, and the panel clears
@@ -14,32 +15,29 @@ export default function NavSheet({ open, title, groups, pathname, onClose, onSea
   const { t } = useLanguage();
   const panelRef = useRef(null);
   const closeRef = useRef(null);
+  const closeHandler = useRef(onClose);
+  closeHandler.current = onClose;
 
+  // The focus moves into the sheet, Tab stays inside it, Escape closes it and
+  // the focus goes back to the More button when it closes.
   useEffect(() => {
-    if (!open) return;
+    if (!open) return undefined;
+    const previous = document.activeElement;
     closeRef.current?.focus();
     const onKey = (event) => {
       if (event.key === 'Escape') {
         event.stopPropagation();
-        onClose();
+        closeHandler.current?.();
         return;
       }
-      if (event.key !== 'Tab' || !panelRef.current) return;
-      const focusable = panelRef.current.querySelectorAll('a[href], button:not([disabled])');
-      if (focusable.length === 0) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
+      trapTab(panelRef.current, event);
     };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      if (previous && typeof previous.focus === 'function') previous.focus();
+    };
+  }, [open]);
 
   return (
     <AnimatePresence>

@@ -2,6 +2,7 @@ import React, { useState, lazy, Suspense } from 'react';
 import { Phone, Globe, MapPin, Mail, ExternalLink, Navigation, List, Map } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getOrgLogo } from '@/lib/orgLogos';
+import ReportListingButton from '@/components/reports/ReportListingButton';
 
 const MapView = lazy(() => import('./MapView'));
 
@@ -210,6 +211,7 @@ function OrgCard({ item }) {
             <Navigation className="w-3 h-3" /> Live Map
           </a>
         )}
+        <ReportListingButton listing={{ id: item.name, name: item.name, type: 'organization' }} className="ml-auto" />
       </div>
     </div>
   );
@@ -372,6 +374,7 @@ function EducationPanel() {
                       <MapPin className="w-3 h-3" /> Map
                     </a>
                   )}
+                  <ReportListingButton listing={{ id: inst.name, name: inst.name, type: 'institution' }} className="ml-auto" />
                 </div>
               </div>
             );

@@ -7,6 +7,8 @@ import { SERVICE_DIRECTORY as DIRECTORY, PROVINCES } from '@/data/nationalDirect
 import DirectoryEntry from '@/components/directory/DirectoryEntry';
 import { downloadDirectoryHtml, downloadDirectoryPdf } from '@/lib/directoryDownload';
 import { useLocation_ } from '@/lib/LocationContext';
+import SavedCopyBanner from '@/components/offline/SavedCopyBanner';
+import { CACHE_KEYS, isOffline, readCache, saveCache } from '@/lib/offlineCache';
 
 const ICONS = {
   emergency: AlertTriangle,
@@ -51,9 +53,28 @@ function EntryList({ items, emptyText, categoryLabel, province, allowMap = true 
 
 export default function NationalDirectory() {
   const { province: detectedProvince } = useLocation_();
-  const [categoryId, setCategoryId] = useState('emergency');
-  const [province, setProvince] = useState('');
+  const [savedView] = useState(() => readCache(CACHE_KEYS.directoryView));
+  const [categoryId, setCategoryId] = useState(() => savedView?.data?.categoryId || 'emergency');
+  const [province, setProvince] = useState(() => savedView?.data?.province || '');
   const [query, setQuery] = useState('');
+  const [offline, setOffline] = useState(() => isOffline());
+
+  // The directory reopens where it was left, and says so when the page is
+  // reading a saved copy.
+  useEffect(() => {
+    saveCache(CACHE_KEYS.directoryView, { categoryId, province });
+  }, [categoryId, province]);
+
+  useEffect(() => {
+    const onOnline = () => setOffline(false);
+    const onOffline = () => setOffline(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
 
   const activeProvince = province || detectedProvince || '';
   const category = DIRECTORY.find((entry) => entry.id === categoryId) || DIRECTORY[0];
@@ -112,6 +133,8 @@ export default function NationalDirectory() {
           </button>
         </div>
       </div>
+
+      {offline && <SavedCopyBanner savedAt={savedView?.savedAt} />}
 
       <div className="mb-4 flex flex-col gap-2 sm:flex-row">
         <div className="relative flex-1">

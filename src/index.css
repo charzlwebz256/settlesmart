@@ -49,6 +49,23 @@
   animation: nav-pulse 0.7s ease-out forwards;
 }
 
+/* One visible focus style for every control, keyboard only, whatever a
+   component's own outline utility says. */
+:focus-visible {
+  outline: 2px solid hsl(var(--primary)) !important;
+  outline-offset: 2px;
+}
+
+/* Reduced motion: the nav and the dropdowns stop moving, but never lose focus. */
+@media (prefers-reduced-motion: reduce) {
+  .nav-pulse-btn,
+  .nav-pulse-btn:hover,
+  .nav-pulse-btn:active {
+    animation: none;
+    transition: none;
+  }
+}
+
 @keyframes saving-shimmer {
   0% { background-position: -200% 0; }
   100% { background-position: 200% 0; }

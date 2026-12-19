@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import PullToRefreshIndicator from '@/components/ui/PullToRefreshIndicator';
@@ -16,6 +16,16 @@ import ChecklistTaskModal from '@/components/checklist/ChecklistTaskModal';
 import { buildChecklist } from '@/data/checklistTemplate';
 import { safeHref } from '@/lib/safeUrl';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
+import SavedCopyBanner from '@/components/offline/SavedCopyBanner';
+import {
+  CACHE_KEYS,
+  clearChecklistQueue,
+  isOffline,
+  queueChecklistChange,
+  readCache,
+  readChecklistQueue,
+  saveCache,
+} from '@/lib/offlineCache';
 
 const dayRangeLabels = {
   week1: 'Week 1: First Steps',
@@ -44,6 +54,10 @@ export default function Checklist() {
   const [expandedPeriod, setExpandedPeriod] = useState('week1');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState(null);
+  const [offline, setOffline] = useState(() => isOffline());
+  // The copy saved on this device, read once, so the page has something to show
+  // before the network answers.
+  const [savedCopy] = useState(() => readCache(CACHE_KEYS.checklistItems));
 
   const handleRefresh = useCallback(async () => {
     await queryClient.invalidateQueries({ queryKey: ['myChecklist'] });
@@ -64,14 +78,17 @@ export default function Checklist() {
     },
   });
 
-  const { data: checklist, isLoading } = useQuery({
+  const { data: checklist, isLoading, isError } = useQuery({
     queryKey: ['myChecklist'],
     queryFn: async () => {
       const user = await currentUser();
       if (!user) return [];
-      return base44.entities.ChecklistItem.filter({ created_by_id: user.id }, 'order');
+      const items = await base44.entities.ChecklistItem.filter({ created_by_id: user.id }, 'order');
+      saveCache(CACHE_KEYS.checklistItems, items);
+      return items;
     },
-    initialData: [],
+    initialData: savedCopy?.data || [],
+    initialDataUpdatedAt: savedCopy ? new Date(savedCopy.savedAt).getTime() : undefined,
   });
 
   const toggleMutation = useMutation({
@@ -79,12 +96,19 @@ export default function Checklist() {
     onMutate: async ({ id, is_completed }) => {
       await queryClient.cancelQueries({ queryKey: ['myChecklist'] });
       const previous = queryClient.getQueryData(['myChecklist']);
-      queryClient.setQueryData(['myChecklist'], old =>
-        (old || []).map(item => item.id === id ? { ...item, is_completed } : item)
-      );
-      return { previous };
+      const optimistic = (previous || []).map(item => item.id === id ? { ...item, is_completed } : item);
+      queryClient.setQueryData(['myChecklist'], optimistic);
+      return { previous, optimistic };
     },
-    onError: (_err, _vars, ctx) => {
+    onError: (_err, vars, ctx) => {
+      // Offline: the tick stays on screen, is saved here, and goes out as soon
+      // as the connection returns.
+      if (isOffline()) {
+        queueChecklistChange({ id: vars.id, is_completed: vars.is_completed });
+        saveCache(CACHE_KEYS.checklistItems, ctx.optimistic);
+        setOffline(true);
+        return;
+      }
       queryClient.setQueryData(['myChecklist'], ctx.previous);
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['myChecklist'] }),
@@ -133,6 +157,32 @@ export default function Checklist() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['myChecklist'] }),
   });
 
+  // Ticks made offline go out as soon as the connection returns.
+  useEffect(() => {
+    const flush = async () => {
+      const queued = readChecklistQueue();
+      if (queued.length === 0) return;
+      for (const change of queued) {
+        try {
+          await base44.entities.ChecklistItem.update(change.id, { is_completed: change.is_completed });
+        } catch (_e) {
+          return;
+        }
+      }
+      clearChecklistQueue();
+      queryClient.invalidateQueries({ queryKey: ['myChecklist'] });
+    };
+    flush();
+    const onOnline = () => { setOffline(false); flush(); };
+    const onOffline = () => setOffline(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, [queryClient]);
+
   const handleSaveTask = async (payload) => {
     if (!requireAuth()) return;
     await upsertMutation.mutateAsync(payload);
@@ -146,6 +196,7 @@ export default function Checklist() {
     try {
       // Instant profile-personalized template (no LLM round-trip), generates in <1s
       const items = buildChecklist(profile);
+      saveCache(CACHE_KEYS.checklistTemplate, items);
       await base44.entities.ChecklistItem.bulkCreate(
         items.map(item => ({ ...item, is_completed: false }))
       );
@@ -178,6 +229,7 @@ export default function Checklist() {
   return (
     <div ref={containerRef} {...touchHandlers} className="max-w-3xl mx-auto px-4 py-6 pb-8">
       <PullToRefreshIndicator pullDistance={pullDistance} isRefreshing={isRefreshing} />
+      {(offline || isError) && <SavedCopyBanner savedAt={savedCopy?.savedAt} />}
       <div className="mb-8 flex items-start justify-between flex-wrap gap-3">
         <div>
           <h1 className="font-heading font-bold text-2xl md:text-3xl mb-2">{t('checklist.title')} 🍁</h1>

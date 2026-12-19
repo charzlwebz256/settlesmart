@@ -1,3 +1,5 @@
+import { EXTRA } from '@/lib/i18n/dictionaryExtra';
+
 // Every translated string lives here, never inside a page. English is the
 // source of truth: a key missing from another language falls back to English,
 // so a screen is never left half-translated.
@@ -1485,6 +1487,7 @@ export const DICTIONARIES = {
 export function translate(lang, key, vars) {
   const dict = DICTIONARIES[lang] || DICTIONARIES.en;
   let value = dict[key];
+  if (value === undefined) value = EXTRA[lang]?.[key];
   if (value === undefined) value = DICTIONARIES.en[key];
   if (value === undefined) return key;
   if (vars) {

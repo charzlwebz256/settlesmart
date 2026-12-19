@@ -5,6 +5,7 @@ import { base44 } from '@/api/base44Client';
 import { Phone, Globe, MapPin, Mail, ExternalLink, GraduationCap, BadgeCheck, BookOpen, Sparkles, Info } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getOrgLogo } from '@/lib/orgLogos';
+import ReportListingButton from '@/components/reports/ReportListingButton';
 import ResourceList from '@/components/work/ResourceList';
 import ScholarshipSearch from '@/components/education/ScholarshipSearch';
 import { SCHOLARSHIPS_BY_PROVINCE } from '@/data/scholarshipsData';
@@ -355,6 +356,7 @@ export default function Education() {
                         className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-muted text-muted-foreground text-xs font-semibold hover:bg-muted/70 transition-colors">
                         <MapPin className="w-3 h-3" /> Directions
                       </a>
+                      <ReportListingButton listing={{ id: inst.name, name: inst.name, type: 'institution' }} className="ml-auto" />
                     </div>
                   </div>
                 );

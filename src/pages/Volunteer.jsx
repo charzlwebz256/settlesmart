@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Phone, Globe, MapPin, Mail, ExternalLink, Heart } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getOrgLogo } from '@/lib/orgLogos';
+import ReportListingButton from '@/components/reports/ReportListingButton';
 
 const organizations = [
   // Edmonton
@@ -138,6 +139,7 @@ export default function Volunteer() {
                   <Phone className="w-3 h-3" /> Call
                 </a>
               )}
+              <ReportListingButton listing={{ id: org.name, name: org.name, type: 'volunteer' }} className="ml-auto" />
             </div>
           </div>
         ))}

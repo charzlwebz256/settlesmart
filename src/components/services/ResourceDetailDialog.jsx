@@ -1,11 +1,10 @@
-import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { MapPin, Phone, Mail, Globe, ExternalLink, Bookmark, Flag, Users, CheckCircle2, ShieldCheck, Clock } from 'lucide-react';
 import { serviceTrust } from '@/lib/serviceTrust';
 import { cn } from '@/lib/utils';
 import { safeHref } from '@/lib/safeUrl';
-import ReportResourceDialog from './ReportResourceDialog';
+import ReportListingButton from '@/components/reports/ReportListingButton';
 import ServiceReviews from './ServiceReviews';
 
 const ELIGIBILITY_LABELS = {
@@ -18,7 +17,6 @@ const ELIGIBILITY_LABELS = {
 };
 
 export default function ResourceDetailDialog({ service, open, onOpenChange, saved, onToggleSave }) {
-  const [reportOpen, setReportOpen] = useState(false);
   if (!service) return null;
 
   const website = safeHref(service.website);
@@ -166,18 +164,16 @@ export default function ResourceDetailDialog({ service, open, onOpenChange, save
                   {saved ? 'Saved' : 'Save'}
                 </Button>
               )}
-              <Button variant="outline" onClick={() => setReportOpen(true)} className="rounded-xl gap-1.5">
-                <Flag className="w-4 h-4" />
-                Report an issue
-              </Button>
+              <ReportListingButton
+                listing={{ id: service.id, name: service.name, type: 'service' }}
+                className="min-h-[36px] rounded-xl border border-input px-3"
+              />
             </div>
 
             <ServiceReviews serviceKey={reviewKey} serviceName={service.name} province={service.province} />
           </div>
         </DialogContent>
       </Dialog>
-
-      <ReportResourceDialog open={reportOpen} onOpenChange={setReportOpen} service={service} />
     </>
   );
 }

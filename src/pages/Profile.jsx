@@ -29,6 +29,7 @@ import SensitiveNote from '@/components/consent/SensitiveNote';
 import NeverShareNote from '@/components/consent/NeverShareNote';
 import { useConsent } from '@/hooks/useConsent';
 import { CONSENT_TYPES } from '@/lib/consent';
+import { clearOfflineCache } from '@/lib/offlineCache';
 
 const IMMIGRATION_STATUSES = [
   { value: 'permanent_resident', label: 'Permanent Resident' },
@@ -179,10 +180,14 @@ export default function Profile() {
     }
   };
 
-  const handleLogout = () => base44.auth.logout('/');
+  const handleLogout = () => {
+    clearOfflineCache();
+    base44.auth.logout('/');
+  };
 
   const handleDeleteAccount = async () => {
     if (profile) await base44.entities.UserProfile.delete(profile.id);
+    clearOfflineCache();
     base44.auth.logout('/');
   };
 

@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { useCityDetection } from '@/hooks/useCityDetection';
 import { safeHref } from '@/lib/safeUrl';
+import ReportListingButton from '@/components/reports/ReportListingButton';
 import LocationPicker from '@/components/location/LocationPicker';
 import LocationConsent from '@/components/consent/LocationConsent';
 import BlockedPanel from '@/components/consent/BlockedPanel';
@@ -208,6 +209,7 @@ export default function NearMe() {
                         <ExternalLink className="w-2.5 h-2.5 opacity-60" />
                       </a>
                     )}
+                    <ReportListingButton listing={{ id: place.name, name: place.name, type: 'nearby_service' }} className="ml-auto" />
                   </div>
                 </div>
               );

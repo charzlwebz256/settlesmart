@@ -14,7 +14,7 @@ export default function LanguageSwitcher({ className, label = true }) {
           {t('nav.language')}
         </p>
       )}
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('nav.language')}>
         {LANGUAGES.map((language) => {
           const active = language.code === lang;
           return (

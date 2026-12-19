@@ -2,6 +2,7 @@ import { useState, lazy, Suspense } from 'react';
 import { Phone, Globe, MapPin, Mail, ExternalLink, Navigation, List, Map, ChevronDown, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getOrgLogo } from '@/lib/orgLogos';
+import ReportListingButton from '@/components/reports/ReportListingButton';
 import { PROVINCE_DATA } from '@/lib/provinceServicesData';
 
 
@@ -95,6 +96,7 @@ function OrgCard({ item, province }) {
               <Navigation className="w-3 h-3" /> Live Map
             </a>
           )}
+          <ReportListingButton listing={{ id: item.name, name: item.name, type: 'organization' }} className="ml-auto" />
         </div>
 
       </div>
@@ -259,6 +261,7 @@ function EducationGrid({ items }) {
                   <MapPin className="w-3 h-3" /> Map
                 </a>
               )}
+              <ReportListingButton listing={{ id: inst.name, name: inst.name, type: 'institution' }} className="ml-auto" />
             </div>
           </div>
         ))}

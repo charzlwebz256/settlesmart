@@ -1,6 +1,7 @@
 import React, { createContext, useState, useContext, useEffect, useCallback } from 'react';
 import { base44 } from '@/api/base44Client';
 import { appParams } from '@/lib/app-params';
+import { clearOfflineCache } from '@/lib/offlineCache';
 import { createAxiosClient } from '@base44/sdk/dist/utils/axios-client';
 import AuthPrompt from '@/components/AuthPrompt';
 
@@ -130,6 +131,8 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = (shouldRedirect = true) => {
+    // No saved checklist or directory copy is left behind on a signed-out device.
+    clearOfflineCache();
     setUser(null);
     setIsAuthenticated(false);
     

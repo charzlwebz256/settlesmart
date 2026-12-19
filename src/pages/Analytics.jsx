@@ -6,6 +6,7 @@ import KpiCard from '@/components/analytics/KpiCard';
 import TrendChart from '@/components/analytics/TrendChart';
 import DistributionChart from '@/components/analytics/DistributionChart';
 import AnalyticsInsights from '@/components/analytics/AnalyticsInsights';
+import ListingReportsSection from '@/components/admin/ListingReportsSection';
 import { exportCsv, exportPdf, exportChartsPdf } from '@/lib/analyticsExport';
 import { colorForName } from '@/lib/chartColors';
 import { AlertTriangle, BarChart3, Lock, RotateCcw, X } from 'lucide-react';
@@ -500,6 +501,8 @@ export default function Analytics() {
               {' '}{data.resources.reportsOpen} open, {data.resources.reportsReviewing} in review, {data.resources.reportsResolved} closed.
             </p>
           </Section>
+
+          <ListingReportsSection />
 
           <Section title="Employment and career" description="Activity in the job tracker. Placement is never claimed without a user-confirmed outcome.">
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
