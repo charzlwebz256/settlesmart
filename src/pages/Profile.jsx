@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import {
   User, MapPin, Globe, BookOpen, Briefcase, Home as HomeIcon,
   Scale, Heart, Sparkles, Save, LogOut, Loader2, CheckCircle2, Trash2,
-  ExternalLink, BarChart3
+  ExternalLink, BarChart3, ShieldAlert, ChevronRight
 } from 'lucide-react';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -188,6 +188,23 @@ export default function Profile() {
           {user ? (user.full_name || user.email) : 'Browsing as a guest. Sign in to save your profile.'}
         </p>
       </div>
+
+      {/* Emergency is one tap away from the profile, on every device */}
+      <Link
+        to="/emergency"
+        className="mb-6 flex items-center gap-3 rounded-2xl border border-red-500/30 bg-red-500/5 p-4 transition-colors hover:bg-red-500/10"
+      >
+        <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-red-500/15">
+          <ShieldAlert className="h-5 w-5 text-red-600 dark:text-red-400" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold text-red-700 dark:text-red-400">Emergency</span>
+          <span className="block text-[11px] text-muted-foreground">
+            911, crisis lines and urgent help in your province
+          </span>
+        </span>
+        <ChevronRight className="h-4 w-4 flex-shrink-0 text-red-500" />
+      </Link>
 
       {isOwner && (
         <div className="mb-6 rounded-2xl border border-border/50 bg-card p-5">

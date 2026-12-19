@@ -1,6 +1,6 @@
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect } from 'react';
-import { Home, Compass, Briefcase, BookOpen, AlertTriangle, Menu, X, ChevronLeft, User, MessageCircle, Newspaper, Scale, Search, MapPin, ChevronDown, Moon, Sun, Heart, Info, GraduationCap, Wallet, LogIn, LogOut, Plug, Bus, Sparkles, BarChart3, Building2, LayoutGrid } from 'lucide-react';
+import { Menu, X, ChevronLeft, ChevronDown, Moon, Sun, LogIn, LogOut, ShieldAlert } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
 import { useState, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -13,107 +13,26 @@ import { useLocation_ } from '@/lib/LocationContext';
 
 import LanguageTranslator from '@/components/layout/LanguageTranslator';
 import GlobalSearch from '@/components/search/GlobalSearch';
+import NavDropdown from '@/components/layout/NavDropdown';
+import { DESKTOP_NAV, ROOT_TABS, getActiveTab, visibleGroups, EMERGENCY_LINK } from '@/lib/navigationConfig';
 
-// Sub-items for tabs with dropdowns
-const TAB_CHILDREN = {
-  '/explore': [
-    { path: '/healthcare', icon: Heart, label: 'Healthcare' },
-    { path: '/housing', icon: Building2, label: 'Housing' },
-    { path: '/benefits', icon: Wallet, label: 'Benefits' },
-    { path: '/services', icon: Search, label: 'Settlement Services' },
-    { path: '/near-me', icon: MapPin, label: 'Near Me' },
-    { path: '/scholarships', icon: GraduationCap, label: 'Scholarships' },
-    { path: '/jobs', icon: Briefcase, label: 'Job Search' },
-    { path: '/work', icon: Sparkles, label: 'Career Tools' },
-  ],
-  '/resources': [
-    { path: '/resources/directory', icon: BookOpen, label: 'National Directory' },
-    { path: '/transit-map', icon: Bus, label: 'Transit Map' },
-    { path: '/more-tools', icon: LayoutGrid, label: 'More tools' },
-    { path: '/legal', icon: Scale, label: 'Legal & IRCC' },
-    { path: '/news', icon: Newspaper, label: 'News & Updates' },
-  ],
-};
-
-// Primary 5 tabs
-const primaryNav = [
-  { path: '/', icon: Home, label: 'Home' },
-  { path: '/explore', icon: Compass, label: 'Explore' },
-  { path: '/work', icon: Sparkles, label: 'SmartLife' },
-  { path: '/resources', icon: BookOpen, label: 'Resources' },
-  { path: '/emergency', icon: AlertTriangle, label: 'Emergency' },
-];
-
-// Secondary items in hamburger menu (no duplicates with primary nav)
-const secondaryNav = [
-  { path: '/assistant', icon: MessageCircle, label: 'Ask Nexa' },
-  { path: '/checklist', icon: BookOpen, label: 'Checklist' },
-  { path: '/more-tools', icon: LayoutGrid, label: 'More tools' },
-  { path: '/profile', icon: User, label: 'My Profile' },
-  { path: '/analytics', icon: BarChart3, label: 'Analytics', adminOnly: true },
-  { path: '/support-us', icon: Heart, label: 'Support Us' },
-  { path: '/meet-the-developer', icon: Info, label: 'Meet the Developer' },
-  { path: '/connect', icon: Plug, label: 'Connect AI Assistants' },
-  { path: '/about', icon: Info, label: 'About SettleSmart' },
-];
-
-const ALL_NAV_PATHS = [
-  ...primaryNav.map(i => i.path),
-  ...Object.values(TAB_CHILDREN).flat().map(i => i.path),
-  ...secondaryNav.map(i => i.path),
-];
-
-// Which tab is "active" including its children
-function getActiveTab(pathname) {
-  for (const [tabPath, children] of Object.entries(TAB_CHILDREN)) {
-    if (children.some(c => c.path === pathname)) return tabPath;
-  }
-  return pathname;
-}
-
-// Desktop tab button. The menu itself is shared, so every dropdown opens in the
-// same place instead of jumping around with the tab it belongs to.
+// Desktop tab button for a destination that owns a menu. The menu itself is
+// shared, so every dropdown opens in the same place under the header.
 function NavTab({ item, isActive, isOpen, onToggle }) {
   return (
     <button
       onClick={onToggle}
       aria-expanded={isOpen}
+      aria-haspopup="true"
       className={cn(
-        "nav-pulse-btn flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200",
-        isActive || isOpen ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground hover:bg-muted"
+        "nav-pulse-btn flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-[13px] font-medium transition-all duration-200 lg:px-3 lg:text-sm",
+        isActive || isOpen ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"
       )}
     >
       <item.icon className="w-4 h-4" />
       {item.label}
       <ChevronDown className={cn("w-3.5 h-3.5 transition-transform", isOpen && "rotate-180")} />
     </button>
-  );
-}
-
-// The single dropdown panel: fixed anchor under the nav, three columns, clipped
-// to the viewport so it can never push the page sideways.
-function NavPanel({ path, onClose }) {
-  const children = TAB_CHILDREN[path] || [];
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: -4, x: '-50%' }}
-      animate={{ opacity: 1, y: 0, x: '-50%' }}
-      exit={{ opacity: 0, y: -4, x: '-50%' }}
-      transition={{ duration: 0.12 }}
-      className="absolute left-1/2 top-full z-[80] mt-2 grid w-[27rem] max-w-[calc(100vw-2rem)] grid-cols-3 gap-1 overflow-hidden rounded-xl border border-border bg-popover p-1.5 shadow-2xl"
-    >
-      {children.map(child => (
-        <Link
-          key={child.path}
-          to={child.path}
-          onClick={onClose}
-          className="flex items-center gap-2 overflow-hidden rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        >
-          <child.icon className="w-4 h-4 flex-shrink-0 text-primary/60" />
-          <span className="truncate">{child.label}</span>
-        </Link>
-      ))}
-    </motion.div>
   );
 }
 
@@ -129,8 +48,8 @@ export default function AppLayout() {
   const { city: detectedCity, province: detectedProvince } = useLocation_();
   const { user, isAuthenticated, logout, navigateToLogin } = useAuth();
   const activeTab = getActiveTab(location.pathname);
-  const ROOT_TABS = ['/', '/explore', '/work', '/resources', '/emergency'];
   const isRootTab = ROOT_TABS.includes(location.pathname);
+  const openNav = DESKTOP_NAV.find(item => item.path === navMenu);
 
   // Scroll to top on every route change; any open dropdown closes with the page
   useEffect(() => {
@@ -143,14 +62,21 @@ export default function AppLayout() {
     base44.entities.AppVisit.create({ path: window.location.pathname }).catch(() => {});
   }, []);
 
-  // Close the nav dropdown on an outside click
+  // Close the nav dropdown on an outside click or Escape
   useEffect(() => {
     if (!navMenu) return;
     const handler = (e) => {
       if (navRef.current && !navRef.current.contains(e.target)) setNavMenu(null);
     };
+    const onKey = (e) => {
+      if (e.key === 'Escape') setNavMenu(null);
+    };
     document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', handler);
+      document.removeEventListener('keydown', onKey);
+    };
   }, [navMenu]);
 
   // Open global search with Cmd/Ctrl + K
@@ -229,12 +155,11 @@ export default function AppLayout() {
             </Link>
           )}
 
-          {/* Desktop + Mobile Nav */}
-          <nav ref={navRef} className="hidden md:flex min-w-0 items-center gap-1 [&_a]:whitespace-nowrap [&_button]:whitespace-nowrap">
-            {primaryNav.map(item => {
-              const hasChildren = !!TAB_CHILDREN[item.path];
+          {/* Desktop Nav: the five destinations plus the single More door */}
+          <nav ref={navRef} className="hidden md:flex min-w-0 items-center gap-0.5">
+            {DESKTOP_NAV.map(item => {
               const isActive = activeTab === item.path;
-              if (hasChildren) {
+              if (item.groups) {
                 return (
                   <NavTab
                     key={item.path}
@@ -249,9 +174,10 @@ export default function AppLayout() {
                 <Link
                   key={item.path}
                   to={item.path}
+                  aria-current={isActive ? 'page' : undefined}
                   className={cn(
-                    "nav-pulse-btn flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200",
-                    isActive ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                    "nav-pulse-btn flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-lg px-2 text-[13px] font-medium transition-all duration-200 lg:px-3 lg:text-sm",
+                    isActive ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"
                   )}
                 >
                   <item.icon className="w-4 h-4" />
@@ -260,12 +186,27 @@ export default function AppLayout() {
               );
             })}
             <AnimatePresence>
-              {navMenu && <NavPanel key={navMenu} path={navMenu} onClose={() => setNavMenu(null)} />}
+              {openNav?.groups && (
+                <NavDropdown
+                  key={openNav.path}
+                  groups={visibleGroups(openNav.groups, user)}
+                  pathname={location.pathname}
+                  onClose={() => setNavMenu(null)}
+                />
+              )}
             </AnimatePresence>
           </nav>
 
-          {/* Right side: search + theme + language + hamburger */}
+          {/* Right side: emergency + theme + language + account */}
           <div className="flex items-center gap-1">
+            <Link
+              to={EMERGENCY_LINK.path}
+              aria-label={EMERGENCY_LINK.label}
+              title="Emergency help"
+              className="flex min-w-[44px] min-h-[44px] items-center justify-center rounded-lg text-red-600 transition-colors hover:bg-red-500/10 dark:text-red-400"
+            >
+              <ShieldAlert className="w-5 h-5" />
+            </Link>
             <button
               onClick={toggleTheme}
               className="p-2 rounded-lg hover:bg-muted min-w-[44px] min-h-[44px] flex items-center justify-center"
@@ -294,56 +235,12 @@ export default function AppLayout() {
               transition={{ duration: 0.18 }}
               className="absolute top-full right-0 w-72 border border-border/50 rounded-bl-2xl bg-card/95 backdrop-blur-xl shadow-xl p-3 z-50"
             >
-              {/* Mobile only: full primary nav tree. Desktop: only Emergency (others are in the top nav) */}
-              <div className="space-y-0.5">
-                {primaryNav.map(item => {
-                  const children = TAB_CHILDREN[item.path];
-                  const isActive = activeTab === item.path;
-                  // Hide on desktop (top nav) AND on mobile (bottom nav handles these)
-                  const isDesktopOnly = ['/', '/explore', '/work', '/resources', '/emergency'].includes(item.path);
-                  return (
-                    <div key={item.path} className={isDesktopOnly ? 'hidden' : ''}>
-                      {children ? (
-                        <>
-                          <div className={cn("flex items-center gap-3 px-4 py-2 rounded-xl text-sm font-semibold",
-                            isActive ? "text-primary" : "text-foreground")}>
-                            <item.icon className="w-4 h-4" />
-                            {item.label}
-                          </div>
-                          <div className="ml-8 space-y-0.5">
-                            {children.map(child => (
-                              <Link key={child.path} to={child.path} onClick={() => setMenuOpen(false)}
-                                className={cn("flex items-center gap-2.5 px-4 py-2 rounded-xl text-sm font-medium transition-all",
-                                  location.pathname === child.path ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground hover:bg-muted")}>
-                                <child.icon className="w-4 h-4" />
-                                {child.label}
-                              </Link>
-                            ))}
-                          </div>
-                        </>
-                      ) : (
-                        <Link to={item.path} onClick={() => setMenuOpen(false)}
-                          className={cn("flex items-center gap-3 px-4 py-2 rounded-xl text-sm font-medium transition-all",
-                            location.pathname === item.path ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground hover:bg-muted")}>
-                          <item.icon className="w-4 h-4" />
-                          {item.label}
-                        </Link>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Secondary nav */}
-              <div className="border-t border-border/40 pt-1.5 mt-1 space-y-0.5">
-                {secondaryNav.filter(item => !item.adminOnly || user?.role === 'admin').map(item => (
-                  <Link key={item.path} to={item.path} onClick={() => setMenuOpen(false)}
-                    className={cn("flex items-center gap-3 px-4 py-2 rounded-xl text-sm font-medium transition-all",
-                      location.pathname === item.path ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground hover:bg-muted")}>
-                    <item.icon className="w-4 h-4" />
-                    {item.label}
-                  </Link>
-                ))}
+              {/* Account only: navigation lives in the header and the Profile sheet */}
+              <div className="px-4 pb-2 pt-1">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Account</p>
+                <p className="mt-1 truncate text-sm font-semibold text-foreground">
+                  {isAuthenticated ? (user?.full_name || user?.email) : 'Browsing as a guest'}
+                </p>
               </div>
 
               {/* Sign in / Sign out */}
@@ -393,7 +290,7 @@ export default function AppLayout() {
       </div>
 
       {/* Mobile Bottom Nav */}
-      <MobileBottomNav activeTab={activeTab} location={location} />
+      <MobileBottomNav activeTab={activeTab} location={location} user={user} />
 
       {/* Global Search */}
       <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
