@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Search, CornerDownLeft, Sparkles, Home, Briefcase, CalendarDays, Info } from 'lucide-react';
+import { Search, X, CornerDownLeft, Sparkles, Home, Briefcase, CalendarDays, Info } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@/lib/utils';
 
@@ -128,7 +128,7 @@ export default function GlobalSearch({ open, onClose }) {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm flex items-start justify-center pt-[10vh] px-4"
+          className="fixed inset-0 z-[100] flex items-stretch justify-center bg-black/40 backdrop-blur-sm sm:items-start sm:px-4 sm:pt-[10vh]"
           onClick={onClose}
         >
           <motion.div
@@ -137,21 +137,30 @@ export default function GlobalSearch({ open, onClose }) {
             exit={{ opacity: 0, y: -12, scale: 0.98 }}
             transition={{ duration: 0.15 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl bg-card border border-border/60 rounded-2xl shadow-2xl overflow-hidden"
+            className="flex h-full w-full flex-col overflow-hidden border border-border/60 bg-card shadow-2xl sm:h-auto sm:max-w-xl sm:rounded-2xl"
           >
             <div className="flex items-center gap-3 px-4 py-3 border-b border-border/50">
               <Search className="w-5 h-5 text-muted-foreground" />
               <input
                 ref={inputRef}
+                autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={onKeyDown}
                 placeholder="Search SettleSmart, services, jobs, events, guides…"
                 className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
               />
-              <kbd className="text-[10px] font-semibold text-muted-foreground bg-muted px-1.5 py-0.5 rounded">ESC</kbd>
+              <kbd className="hidden sm:inline text-[10px] font-semibold text-muted-foreground bg-muted px-1.5 py-0.5 rounded">ESC</kbd>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close search"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted sm:hidden"
+              >
+                <X className="h-5 w-5" />
+              </button>
             </div>
-            <div className="max-h-[60vh] overflow-y-auto p-2">
+            <div className="flex-1 overflow-y-auto overscroll-contain p-2 sm:max-h-[60vh] sm:flex-none">
               {results.length === 0 ? (
                 <div className="text-center py-10 text-sm text-muted-foreground">No results for “{query}”</div>
               ) : (

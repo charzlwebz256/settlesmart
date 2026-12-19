@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { X } from 'lucide-react';
+import { X, Search } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
@@ -10,7 +10,7 @@ import { navHeading, navText } from '@/lib/navigationConfig';
 // Mobile bottom sheet: full-width rows, group headings and order shared with the
 // desktop dropdown. Escape closes, Tab is trapped inside, and the panel clears
 // the home indicator with safe-area padding.
-export default function NavSheet({ open, title, groups, pathname, onClose }) {
+export default function NavSheet({ open, title, groups, pathname, onClose, onSearch }) {
   const { t } = useLanguage();
   const panelRef = useRef(null);
   const closeRef = useRef(null);
@@ -78,6 +78,19 @@ export default function NavSheet({ open, title, groups, pathname, onClose }) {
             </div>
 
             <div className="px-3 pb-2">
+              {onSearch && (
+                <div className="border-b border-border/40 px-0 pb-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={onSearch}
+                    className="flex min-h-[48px] w-full items-center gap-3 rounded-xl px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+                  >
+                    <Search className="h-5 w-5 shrink-0 text-primary/70" />
+                    <span>{t('nav.search')}</span>
+                  </button>
+                </div>
+              )}
+
               {groups.map(group => (
                 <div key={group.heading} className="mb-1">
                   <p className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">

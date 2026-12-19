@@ -126,11 +126,11 @@ export default function AppLayout() {
               Back
             </button>
           ) : (
-            <Link to="/" className="flex items-center gap-2.5">
+            <Link to="/" className="flex min-w-0 shrink-0 items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-primary flex items-center justify-center overflow-hidden">
                 <img src="https://media.base44.com/images/public/69f2dbb716d886c9c4ab31fc/34a7de8f6_generated_image.png" alt="SettleSmart logo" className="w-9 h-9 object-cover" />
               </div>
-              <div>
+              <div className="hidden sm:block">
                 <h1 className="font-heading font-bold text-base leading-tight text-foreground">SettleSmart</h1>
                 <p className="text-[10px] font-medium text-muted-foreground tracking-wider uppercase">Canada</p>
               </div>
@@ -188,11 +188,11 @@ export default function AppLayout() {
           </nav>
 
           {/* Right side: search + emergency + theme + language + account */}
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
             <button
               onClick={() => setSearchOpen(true)}
               aria-label="Search"
-              className="hidden min-w-[44px] min-h-[44px] items-center justify-center rounded-lg transition-colors hover:bg-muted md:flex"
+              className="flex min-w-[44px] min-h-[44px] items-center justify-center rounded-lg transition-colors hover:bg-muted"
             >
               <Search className="w-5 h-5" />
             </button>
@@ -287,7 +287,12 @@ export default function AppLayout() {
       </div>
 
       {/* Mobile Bottom Nav */}
-      <MobileBottomNav activeTab={activeTab} location={location} user={user} />
+      <MobileBottomNav
+        activeTab={activeTab}
+        location={location}
+        user={user}
+        onSearch={() => setSearchOpen(true)}
+      />
 
       {/* Global Search */}
       <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} />

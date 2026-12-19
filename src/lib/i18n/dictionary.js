@@ -24,6 +24,7 @@ export const DICTIONARIES = {
     'nav.connect': "Connect AI Assistants",
     'nav.analytics': "Analytics",
     'nav.language': "Language",
+    'nav.search': "Search",
     'nav.chooseLanguage': "Choose your language",
 
     'common.save': "Save",
@@ -156,6 +157,7 @@ export const DICTIONARIES = {
     'nav.connect': "Connecter des assistants IA",
     'nav.analytics': "Statistiques",
     'nav.language': "Langue",
+    'nav.search': "Rechercher",
     'nav.chooseLanguage': "Choisissez votre langue",
 
     'common.save': "Enregistrer",
@@ -288,6 +290,7 @@ export const DICTIONARIES = {
     'nav.connect': "ربط مساعدي الذكاء الاصطناعي",
     'nav.analytics': "الإحصاءات",
     'nav.language': "اللغة",
+    'nav.search': "بحث",
     'nav.chooseLanguage': "اختر لغتك",
 
     'common.save': "حفظ",
@@ -420,6 +423,7 @@ export const DICTIONARIES = {
     'nav.connect': "Ikonekta ang AI assistants",
     'nav.analytics': "Analytics",
     'nav.language': "Wika",
+    'nav.search': "Maghanap",
     'nav.chooseLanguage': "Piliin ang iyong wika",
 
     'common.save': "I-save",
@@ -552,6 +556,7 @@ export const DICTIONARIES = {
     'nav.connect': "Conectar asistentes de IA",
     'nav.analytics': "Estadísticas",
     'nav.language': "Idioma",
+    'nav.search': "Buscar",
     'nav.chooseLanguage': "Elige tu idioma",
 
     'common.save': "Guardar",
@@ -684,6 +689,7 @@ export const DICTIONARIES = {
     'nav.connect': "AI ਸਹਾਇਕ ਜੋੜੋ",
     'nav.analytics': "ਅੰਕੜੇ",
     'nav.language': "ਭਾਸ਼ਾ",
+    'nav.search': "ਖੋਜ",
     'nav.chooseLanguage': "ਆਪਣੀ ਭਾਸ਼ਾ ਚੁਣੋ",
 
     'common.save': "ਸੰਭਾਲੋ",
@@ -816,6 +822,7 @@ export const DICTIONARIES = {
     'nav.connect': "连接 AI 助手",
     'nav.analytics': "数据分析",
     'nav.language': "语言",
+    'nav.search': "搜索",
     'nav.chooseLanguage': "选择你的语言",
 
     'common.save': "保存",

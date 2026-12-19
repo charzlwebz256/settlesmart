@@ -8,7 +8,7 @@ import { useLanguage } from '@/lib/i18n/LanguageProvider';
 // Mobile bar: the same four buttons as the desktop header, read from the shared
 // navigation config. Home, Explore and Nexa go straight to their pages; More
 // opens a bottom sheet with the full list.
-export default function MobileBottomNav({ activeTab, location, user }) {
+export default function MobileBottomNav({ activeTab, location, user, onSearch }) {
   const { t } = useLanguage();
   const [openSheet, setOpenSheet] = useState(null);
 
@@ -28,6 +28,7 @@ export default function MobileBottomNav({ activeTab, location, user }) {
         groups={sheetGroups}
         pathname={location.pathname}
         onClose={() => setOpenSheet(null)}
+        onSearch={onSearch ? () => { setOpenSheet(null); onSearch(); } : undefined}
       />
 
       <nav className="bg-card/90 backdrop-blur-xl border-t border-border/50">
