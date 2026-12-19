@@ -94,12 +94,16 @@ export default function JourneyDetail({
     setStopsOpen(true);
   }, [resumeSignal]);
 
-  // The sheet opens on the stop the bus is at, not at the top of the list.
+  // The sheet opens on the stop the bus is at, not at the top of the list. The
+  // live position keeps changing, so the scroll happens once, on opening, and
+  // never pulls the list back while it is being read.
+  const focusRef = useRef(focusStop);
+  focusRef.current = focusStop;
   useEffect(() => {
     if (!stopsOpen || !stopsBox.current) return;
-    const row = Number.isFinite(focusStop) ? focusStop : 0;
+    const row = Number.isFinite(focusRef.current) ? focusRef.current : 0;
     stopsBox.current.scrollTop = Math.max(0, row * 44 - 44);
-  }, [stopsOpen, focusStop]);
+  }, [stopsOpen]);
 
   if (!option || !pairs.length) return null;
 

@@ -3,7 +3,11 @@ import { base44 } from '@/api/base44Client';
 
 // Live bus positions come from the backend function, which caches the decoded
 // feed for 20 seconds and never throws a feed failure at the page.
-const REFRESH_MS = 30 * 1000;
+// A journey being followed needs a fresher picture than an idle map, so it asks
+// twice as often. The feed itself only updates every 30 seconds, so neither
+// rate is allowed to go below the journey cadence.
+const IDLE_MS = 30 * 1000;
+const RUNNING_MS = 15 * 1000;
 
 const EMPTY = {
   vehicles: [],
@@ -15,7 +19,8 @@ const EMPTY = {
   indexReady: false,
 };
 
-export default function useEtsLiveTransit(enabled) {
+export default function useEtsLiveTransit(enabled, options = {}) {
+  const running = Boolean(options.running);
   const [state, setState] = useState(EMPTY);
   const inFlight = useRef(false);
 
@@ -49,10 +54,11 @@ export default function useEtsLiveTransit(enabled) {
     }
 
     let timer = null;
+    const period = running ? RUNNING_MS : IDLE_MS;
     const start = () => {
       if (timer) return;
       load();
-      timer = setInterval(load, REFRESH_MS);
+      timer = setInterval(load, period);
     };
     const stop = () => {
       if (!timer) return;
@@ -72,7 +78,7 @@ export default function useEtsLiveTransit(enabled) {
       stop();
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [enabled, load]);
+  }, [enabled, load, running]);
 
   // The same call is exposed so a screen can ask for one fresh reading at a
   // moment that matters (a journey starting) instead of polling faster.

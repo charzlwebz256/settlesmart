@@ -14,9 +14,8 @@ import { loadGoogleMaps, onMapsAuthFailure } from '@/lib/googleMaps';
 import { bearingBetween, distanceMeters } from '@/lib/geo';
 import DirectionArrow from '@/components/transit/DirectionArrow';
 import OsmMap from '@/components/transit/OsmMap';
-import { busKey, isDim, shortLabel } from '@/lib/etsLive';
-import { metersBetween, pathLength, pointAlong, roadPath } from '@/lib/busMotion';
 import { isValidLatLng, validPath } from '@/lib/mapGuards';
+import createBusOverlay from '@/lib/busOverlay';
 
 const MAP_TYPES = [
   { id: 'roadmap', label: 'Map', icon: MapIcon },
@@ -30,15 +29,10 @@ const SAFE_BOTTOM = 'calc(1rem + env(safe-area-inset-bottom))';
 // Stable empty layers, so the map is not rebuilt on every render.
 const NO_STOPS = [];
 const NO_SHAPE = [];
-const BUS_ICON_SIZE = 36;
-// A report that barely moved is a parked bus, not travel worth animating.
-const BUS_MIN_MOVE_M = 6;
-// A gap this large is a missed update, so the marker snaps to the report.
-const BUS_SNAP_M = 600;
-const BUS_ANIM_MIN_MS = 5000;
-const BUS_ANIM_MAX_MS = 32000;
-// Markers are redrawn at 30 frames a second, which is smooth and light.
-const BUS_FRAME_MS = 33;
+// How often the map is nudged to keep a followed bus in the middle of the screen.
+const FOLLOW_PAN_MS = 220;
+// How often the followed bus's position is handed back to the planner.
+const FOLLOW_REPORT_MS = 1000;
 
 // Zoom tracks the reported accuracy: the tighter the fix, the closer the view.
 function zoomForAccuracy(accuracy) {
@@ -93,53 +87,6 @@ function stopIcon(maps) {
   );
 }
 
-// A live Edmonton bus seen from above: its route colour fills the body, white
-// windows read as a bus at a glance, and the whole glyph turns to the way it is
-// driving. A bus that has not reported for 30 seconds is drawn faded instead.
-function busGlyphIcon(maps, cache, color, dim, rotation) {
-  const bucket = (Math.round((((rotation % 360) + 360) % 360) / 10) * 10) % 360;
-  const key = `${color}|${dim ? 1 : 0}|${bucket}`;
-  const cached = cache.get(key);
-  if (cached) return cached;
-
-  const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44">` +
-    `<g transform="rotate(${bucket} 22 22)" opacity="${dim ? 0.45 : 1}">` +
-    `<rect x="13.5" y="7.5" width="17" height="31" rx="6.5" fill="rgba(0,0,0,0.22)"/>` +
-    `<rect x="13.5" y="6" width="17" height="31" rx="6.5" fill="${color}" stroke="#ffffff" stroke-width="2.2"/>` +
-    `<rect x="16.5" y="9" width="11" height="6" rx="2" fill="#ffffff" opacity="0.95"/>` +
-    `<rect x="17.5" y="18.5" width="9" height="2.6" rx="1.3" fill="#ffffff" opacity="0.5"/>` +
-    `<rect x="17" y="29.5" width="10" height="4.5" rx="1.8" fill="#ffffff" opacity="0.8"/>` +
-    `</g></svg>`;
-
-  const icon = svgIcon(maps, svg, BUS_ICON_SIZE);
-  cache.set(key, icon);
-  return icon;
-}
-
-// Buses on the same route sitting together: one pill with the route number and a
-// small count, so a busy stop reads as "907 · 3" instead of three stacked glyphs.
-function clusterIcon(maps, cache, color, dim, label, count) {
-  const key = `cluster|${color}|${dim ? 1 : 0}|${label}|${count}`;
-  const cached = cache.get(key);
-  if (cached) return cached;
-
-  const safeLabel = String(label || 'Bus').replace(/[<>&"']/g, '');
-  const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">` +
-    `<g opacity="${dim ? 0.45 : 1}">` +
-    `<rect x="3" y="15" width="31" height="22" rx="10" fill="rgba(0,0,0,0.22)"/>` +
-    `<rect x="3" y="13" width="31" height="22" rx="10" fill="${color}" stroke="#ffffff" stroke-width="2.2"/>` +
-    `<text x="18.5" y="28.5" text-anchor="middle" font-family="Inter,Helvetica,Arial,sans-serif" font-size="13" font-weight="700" fill="#ffffff">${safeLabel}</text>` +
-    `<circle cx="36" cy="14" r="9" fill="#111827" stroke="#ffffff" stroke-width="2.2"/>` +
-    `<text x="36" y="18" text-anchor="middle" font-family="Inter,Helvetica,Arial,sans-serif" font-size="11" font-weight="700" fill="#ffffff">${count}</text>` +
-    `</g></svg>`;
-
-  const icon = svgIcon(maps, svg, 44);
-  cache.set(key, icon);
-  return icon;
-}
-
 // Google Maps surface with live location, accuracy radius and touch-friendly controls.
 export default function SmartMap({
   userPosition,
@@ -167,6 +114,7 @@ export default function SmartMap({
   onPinSelect,
   onVehicleSelect,
   onClusterExpand,
+  onFollowMove,
   focus,
   onLocate,
   locating,
@@ -180,44 +128,27 @@ export default function SmartMap({
   const mapRef = useRef(null);
   const mapsRef = useRef(null);
   const overlays = useRef({ user: null, accuracy: null, route: null, routeLines: [], routeStops: [], points: [] });
-  // Live buses are moved, never redrawn, so a refresh does not make them blink.
-  const busMarkers = useRef(new Map());
-  const busIcons = useRef(new Map());
-  // What each bus is travelling along right now, and the frame loop that moves it.
-  const busMotion = useRef(new Map());
-  const busFrame = useRef(0);
-  const busLastFrame = useRef(0);
+  // The live-bus layer: one DOM element per bus, moved with a CSS transform.
+  const busLayer = useRef(null);
+  // The newest bus data, so a map that finishes building late still gets its buses.
+  const busData = useRef({ clusters: [], shapes: {} });
+  const followPanAt = useRef(0);
+  const followReportAt = useRef(0);
   // The stops layer and the drawn route shape.
   const stopsLayer = useRef(null);
   const routeShapeLine = useRef(null);
   // Follow me keeps the rider in view until they take the map by hand.
-  const handlers = useRef({ onPickDestination, onStopSelect, onPinSelect, onVehicleSelect, onClusterExpand, onZoomChange });
-  handlers.current = { onPickDestination, onStopSelect, onPinSelect, onVehicleSelect, onClusterExpand, onZoomChange };
+  const handlers = useRef({ onPickDestination, onStopSelect, onPinSelect, onVehicleSelect, onClusterExpand, onZoomChange, onFollowMove });
+  handlers.current = { onPickDestination, onStopSelect, onPinSelect, onVehicleSelect, onClusterExpand, onZoomChange, onFollowMove };
+  busData.current = { clusters: busClusters, shapes: busShapes };
 
   const [ready, setReady] = useState(false);
   const [failure, setFailure] = useState(null);
   const [mapType, setMapType] = useState('roadmap');
   const [centred, setCentred] = useState(false);
   const [follow, setFollow] = useState(false);
-  // Read inside the bus frame loop, so following keeps working without a render.
-  const followRef = useRef(false);
-  const followBusRef = useRef(null);
-  const lastPanAt = useRef(0);
-  followRef.current = follow;
-  followBusRef.current = followBusKey || null;
-
-
   // A rejected key or referrer would otherwise leave Google's own error panel on screen.
   useEffect(() => onMapsAuthFailure(() => setFailure('auth-failed')), []);
-
-  // The bus frame loop must stop with the map, or it keeps waking the device.
-  useEffect(
-    () => () => {
-      if (busFrame.current) cancelAnimationFrame(busFrame.current);
-      busFrame.current = 0;
-    },
-    []
-  );
 
   useEffect(() => {
     let alive = true;
@@ -283,6 +214,38 @@ export default function SmartMap({
       }
       mapRef.current = map;
 
+      // The live buses live in their own DOM layer: one element each, moved and
+      // turned with a transform, so nothing is re-created as they travel.
+      busLayer.current = createBusOverlay(maps, map, {
+        onClick: ({ merged, cluster, vehicle }) => {
+          // A counted marker is a question ("which buses?"): a tap moves one step
+          // closer and separates the group into the buses it holds.
+          if (merged) {
+            map.setZoom(Math.min(19, (map.getZoom() || 15) + 1));
+            setFollow(false);
+            handlers.current.onClusterExpand?.(cluster.key);
+            return;
+          }
+          handlers.current.onVehicleSelect?.(vehicle);
+        },
+        // Following keeps the bus in the middle of the screen, smoothly, and
+        // tells the planner where it looks right now.
+        onFollow: ({ key, lat, lng }) => {
+          const now = Date.now();
+          if (now - followPanAt.current > FOLLOW_PAN_MS) {
+            followPanAt.current = now;
+            map.panTo({ lat, lng });
+          }
+          if (now - followReportAt.current > FOLLOW_REPORT_MS) {
+            followReportAt.current = now;
+            handlers.current.onFollowMove?.({ key, lat, lng });
+          }
+        },
+      });
+      // The map may have been built after the buses were already known.
+      const seed = busData.current;
+      busLayer.current?.update(seed.clusters, seed.shapes);
+
       map.addListener('click', (event) => {
         handlers.current.onPickDestination?.({ lat: event.latLng.lat(), lng: event.latLng.lng() });
       });
@@ -323,16 +286,14 @@ export default function SmartMap({
       if (probeTimer) clearTimeout(probeTimer);
       window.removeEventListener('resize', resize);
       window.visualViewport?.removeEventListener('resize', resize);
-      if (mapRef.current) maps.event.clearInstanceListeners(mapRef.current);
-      mapRef.current = null;
       // Buses belong to the map that drew them: a rebuilt map starts clean
       // instead of inheriting markers with no position.
-      if (busFrame.current) cancelAnimationFrame(busFrame.current);
-      busFrame.current = 0;
-      busMarkers.current.forEach((marker) => marker.setMap(null));
-      busMarkers.current.clear();
-      busMotion.current.clear();
-      lastPanAt.current = 0;
+      if (busLayer.current) busLayer.current.destroy();
+      busLayer.current = null;
+      if (mapRef.current) maps.event.clearInstanceListeners(mapRef.current);
+      mapRef.current = null;
+      followPanAt.current = 0;
+      followReportAt.current = 0;
     };
   }, [ready]);
 
@@ -438,249 +399,17 @@ export default function SmartMap({
     }
   }, [ready, startCoords?.join(','), endCoords?.join(','), showStops, nearbyStops, busStations, indexStops.length]);
 
-  // The glyph is redrawn only when its route colour, faded state, heading or
-  // count changes, never on every frame.
-  const drawBus = (marker, entry) => {
-    const maps = mapsRef.current;
-    if (!maps || !marker || !entry) return;
-    marker.setIcon(
-      entry.cluster
-        ? clusterIcon(maps, busIcons.current, entry.color, entry.dim, entry.label, entry.count)
-        : busGlyphIcon(maps, busIcons.current, entry.color, entry.dim, entry.rotation)
-    );
-  };
-
-  // One frame loop for every bus: each one glides along the road between its last
-  // two GPS reports and turns as the road turns, so nothing jumps on a refresh.
-  const busTick = () => {
-    busFrame.current = 0;
-    const now = Date.now();
-    if (now - busLastFrame.current < BUS_FRAME_MS) {
-      busFrame.current = requestAnimationFrame(busTick);
-      return;
-    }
-    busLastFrame.current = now;
-
-    let moving = false;
-    busMotion.current.forEach((entry) => {
-      if (!entry.path) return;
-      const progress = Math.min(1, (now - entry.startedAt) / Math.max(1, entry.duration));
-      const point = pointAlong(entry.path, entry.length * progress);
-      if (!point) {
-        entry.path = null;
-        return;
-      }
-      entry.marker.setPosition({ lat: point.lat, lng: point.lng });
-      if (Number.isFinite(point.bearing)) {
-        const bucket = (Math.round(point.bearing / 10) * 10) % 360;
-        if (bucket !== entry.rotation) {
-          entry.rotation = bucket;
-          drawBus(entry.marker, entry);
-        }
-      }
-      if (progress < 1) moving = true;
-      else entry.path = null;
-    });
-
-    // Following a journey keeps the bus the rider is on in the middle of the
-    // map, moving with it. A pan is a few times a second, not every frame, so a
-    // finger on the map still wins.
-    const followKey = followBusRef.current;
-    if (followRef.current && followKey && mapRef.current && now - lastPanAt.current > 220) {
-      const marker = busMarkers.current.get(followKey);
-      const at = marker?.getPosition();
-      if (at) {
-        lastPanAt.current = now;
-        mapRef.current.panTo(at);
-      }
-    }
-
-    if (moving) busFrame.current = requestAnimationFrame(busTick);
-  };
-
-  // Where a bus has to travel next: along its route's road shape when one is
-  // known, otherwise a straight line, timed to arrive as the next report lands.
-  const planBus = (key, marker, target, vehicle, now) => {
-    const entry = busMotion.current.get(key);
-    if (!entry) return;
-    const position = marker.getPosition();
-    // A marker can come back without a position when the map was rebuilt
-    // underneath it. That is not a move to animate: the bus is simply placed.
-    if (!position) {
-      entry.path = null;
-      marker.setPosition(target);
-      return;
-    }
-    const from = { lat: position.lat(), lng: position.lng() };
-    const straight = metersBetween([from.lat, from.lng], [target.lat, target.lng]);
-    if (straight < BUS_MIN_MOVE_M) {
-      entry.path = null;
-      marker.setPosition(target);
-      return;
-    }
-
-    // A long jump between two reports, or a report that is already old, is a
-    // position, not a journey: the marker is put where the bus was seen instead
-    // of being animated across the map.
-    if (straight > BUS_SNAP_M || isDim(vehicle)) {
-      entry.path = null;
-      marker.setPosition(target);
-      if (Number.isFinite(vehicle?.bearing)) {
-        entry.rotation = (Math.round(vehicle.bearing / 10) * 10) % 360;
-        drawBus(marker, entry);
-      }
-      return;
-    }
-
-    const direction = vehicle?.direction === '1' ? 1 : vehicle?.direction === '0' ? 0 : null;
-    const routeId = vehicle?.route_id;
-    const shape =
-      (routeId && busShapes[`${routeId}|${direction ?? 0}`]) ||
-      (routeId && busShapes[`${routeId}|${direction === 0 ? 1 : 0}`]) ||
-      null;
-    const path = roadPath(shape, from, target) || [
-      [from.lat, from.lng],
-      [target.lat, target.lng],
-    ];
-    const length = pathLength(path);
-    if (!(length > 0)) {
-      entry.path = null;
-      marker.setPosition(target);
-      return;
-    }
-
-    const speed = Number.isFinite(vehicle?.speed) && vehicle.speed > 1 ? vehicle.speed : 8;
-    entry.path = path;
-    entry.length = length;
-    entry.startedAt = now;
-    entry.duration = Math.min(BUS_ANIM_MAX_MS, Math.max(BUS_ANIM_MIN_MS, (length / speed) * 1000));
-  };
-
-  // Live Edmonton buses: one marker per vehicle, or one counted marker where a
-  // group on the same route and direction sits together. The individual buses
-  // glide along their own road; a merged marker is simply placed. A report
-  // without a real position is counted and skipped.
+  // Every bus element is moved, never redrawn: a new report retargets the
+  // animation already running, so the arrow never resets.
   useEffect(() => {
-    if (!ready || !mapRef.current) return;
-    let skipped = 0;
-    try {
-      const maps = mapsRef.current;
-      const map = mapRef.current;
-      const now = Date.now();
-      const seen = new Set();
-
-      (busClusters || []).forEach((cluster) => {
-        const merged = Boolean(cluster?.merged) && cluster.count > 1;
-        if (!isValidLatLng(cluster?.lat, cluster?.lng)) {
-          skipped += 1;
-          return;
-        }
-        const key = merged ? `cluster:${cluster.key}` : busKey(cluster.vehicle);
-        seen.add(key);
-        const dim = Boolean(cluster.dim);
-        const color = cluster.color || '#0f766e';
-        const label = cluster.label || 'Bus';
-        const count = merged ? cluster.count : 1;
-        const title = merged ? `${label} · ${count} buses here` : shortLabel(cluster.vehicle);
-        const target = { lat: cluster.lat, lng: cluster.lng };
-        let marker = busMarkers.current.get(key);
-
-        if (!marker) {
-          const rotation = merged
-            ? 0
-            : Number.isFinite(cluster.vehicle?.bearing)
-              ? (Math.round(cluster.vehicle.bearing / 10) * 10) % 360
-              : 0;
-          marker = new maps.Marker({
-            map,
-            position: target,
-            icon: merged
-              ? clusterIcon(maps, busIcons.current, color, dim, label, count)
-              : busGlyphIcon(maps, busIcons.current, color, dim, rotation),
-            zIndex: dim ? 40 : 60,
-            title,
-          });
-          // A merged marker is a question ("which buses?"): a tap moves one step
-          // closer and separates the group into the buses it holds.
-          marker.addListener('click', () => {
-            const group = marker.currentCluster;
-            if (group) {
-              const currentMap = mapRef.current;
-              if (currentMap) {
-                currentMap.setZoom(Math.min(19, (currentMap.getZoom() || 15) + 1));
-                setFollow(false);
-              }
-              handlers.current.onClusterExpand?.(group.key);
-              return;
-            }
-            handlers.current.onVehicleSelect?.(marker.currentVehicle);
-          });
-          busMarkers.current.set(key, marker);
-          busMotion.current.set(key, {
-            marker,
-            path: null,
-            length: 0,
-            startedAt: now,
-            duration: 0,
-            rotation,
-            color,
-            dim,
-            cluster: merged,
-            label,
-            count,
-          });
-        } else {
-          marker.setZIndex(dim ? 40 : 60);
-          marker.setTitle(title);
-          if (merged) {
-            const current = busMotion.current.get(key);
-            if (current) current.path = null;
-            marker.setPosition(target);
-          } else {
-            planBus(key, marker, target, cluster.vehicle, now);
-          }
-        }
-
-        const entry = busMotion.current.get(key);
-        if (entry) {
-          if (
-            entry.dim !== dim ||
-            entry.color !== color ||
-            entry.cluster !== merged ||
-            entry.count !== count ||
-            entry.label !== label
-          ) {
-            entry.dim = dim;
-            entry.color = color;
-            entry.cluster = merged;
-            entry.count = count;
-            entry.label = label;
-            drawBus(marker, entry);
-          }
-          entry.vehicle = cluster.vehicle;
-        }
-        marker.currentCluster = merged ? cluster : null;
-        marker.currentVehicle = merged ? null : cluster.vehicle;
-      });
-
-      busMarkers.current.forEach((marker, key) => {
-        if (seen.has(key)) return;
-        marker.setMap(null);
-        busMarkers.current.delete(key);
-        busMotion.current.delete(key);
-      });
-
-      if (!busFrame.current && busMotion.current.size) {
-        busFrame.current = requestAnimationFrame(busTick);
-      }
-    } catch (_error) {
-      // A bus that cannot be placed leaves every other marker untouched.
-      skipped += 1;
-    }
-    if (skipped > 0) {
-      console.warn(`Transit map: skipped ${skipped} bus report(s) without a usable position.`);
-    }
+    if (!ready) return;
+    busLayer.current?.update(busClusters, busShapes);
   }, [ready, busClusters, busShapes]);
+
+  // While a journey is being followed, the map keeps that bus in the middle.
+  useEffect(() => {
+    busLayer.current?.setFollow(tracking ? followBusKey : null);
+  }, [ready, tracking, followBusKey]);
 
   // Every stop in the network, drawn from the schedule index. One data layer
   // holds thousands of points without thousands of overlays.
@@ -855,11 +584,11 @@ export default function SmartMap({
   useEffect(() => {
     if (!ready || !mapRef.current || !tracking) return;
     setFollow(true);
-    const marker = followBusKey ? busMarkers.current.get(followBusKey) : null;
-    const anchor = marker ? marker.getPosition() : userPosition;
+    const at = followBusKey ? busLayer.current?.positionOf(followBusKey) : null;
+    const anchor = at ? { lat: at.lat, lng: at.lng } : userPosition;
     if (!anchor) return;
     mapRef.current.panTo(anchor);
-    if (!marker) mapRef.current.setZoom(zoomForAccuracy(accuracy));
+    if (!at) mapRef.current.setZoom(zoomForAccuracy(accuracy));
   }, [tracking, followBusKey]);
 
   // Follow me: the map keeps the rider in view as they move along the journey.

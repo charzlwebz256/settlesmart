@@ -111,7 +111,9 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   // profile is the fallback. With no city saved it opens on Edmonton, whose
   // schedule the journeys use.
   const isEdmonton = (city || 'Edmonton') === 'Edmonton';
-  const live = useEtsLiveTransit(isEdmonton);
+  // A journey being followed asks the feed for a fresh picture twice as often.
+  const [tracking, setTracking] = useState(false);
+  const live = useEtsLiveTransit(isEdmonton, { running: tracking });
   const [selectedBusKey, setSelectedBusKey] = useState(null);
   // A route tapped on an alert chip is drawn from the daily schedule index, and
   // the network's stops are fetched only while the stops toggle is on.
@@ -144,8 +146,6 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   const [journeyIndex, setJourneyIndex] = useState(0);
   // The list of journeys for the destination, opened as soon as one is planned.
   const [optionsOpen, setOptionsOpen] = useState(false);
-  // Following the journey: the rider's own position, their bus and the next move.
-  const [tracking, setTracking] = useState(false);
   // Closing the journey view hides it; only End stops the run.
   const [journeyViewOpen, setJourneyViewOpen] = useState(true);
   const [journeyArrived, setJourneyArrived] = useState(false);
@@ -588,18 +588,30 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
 
   // The journey being followed, worked out from the rider's own fix and the bus
   // the feed says is running their trip.
+  // The map reports where the followed bus looks between reports, so the stop
+  // highlight and the progress bar move with the arrow instead of in steps.
+  const [followPos, setFollowPos] = useState(null);
+  const trackingVehicles = useMemo(() => {
+    if (!tracking || !followPos?.key) return live.vehicles;
+    return live.vehicles.map((vehicle) =>
+      busKey(vehicle) === followPos.key
+        ? { ...vehicle, latitude: followPos.lat, longitude: followPos.lng }
+        : vehicle
+    );
+  }, [live.vehicles, tracking, followPos?.key, followPos?.lat, followPos?.lng]);
+
   const tracked = useMemo(
     () =>
       tracking && journey.options[journeyIndex]
         ? trackingState({
             option: journey.options[journeyIndex],
-            vehicles: live.vehicles,
+            vehicles: trackingVehicles,
             feedAt: live.fetchedAt,
             passenger: position,
             fixAt: lastFixAt,
           })
         : null,
-    [tracking, journey.options, journeyIndex, live.vehicles, live.fetchedAt, position?.lat, position?.lng, lastFixAt, clock]
+    [tracking, journey.options, journeyIndex, trackingVehicles, live.fetchedAt, position?.lat, position?.lng, lastFixAt, clock]
   );
 
   // The stop the bus is at, so resuming opens the sheet where the rider is.
@@ -672,13 +684,18 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   }, [journeyArrived]);
 
   // The rider's bus is always drawn, even when it is further out than the radius.
+  // It comes from the feed itself, not the animated position, so a smoother arrow
+  // never re-clusters the map.
+  const followedKey = tracked?.vehicle ? busKey(tracked.vehicle) : null;
   const mapVehicles = useMemo(() => {
     if (!isEdmonton) return NO_VEHICLES;
-    const bus = tracked?.vehicle;
+    if (!followedKey) return nearby.buses;
+    const bus = live.vehicles.find((vehicle) => busKey(vehicle) === followedKey);
     if (!bus) return nearby.buses;
-    const key = busKey(bus);
-    return nearby.buses.some((vehicle) => busKey(vehicle) === key) ? nearby.buses : [...nearby.buses, bus];
-  }, [isEdmonton, nearby.buses, tracked?.vehicle]);
+    return nearby.buses.some((vehicle) => busKey(vehicle) === followedKey)
+      ? nearby.buses
+      : [...nearby.buses, bus];
+  }, [isEdmonton, nearby.buses, followedKey, live.vehicles]);
 
   // The road each visible bus is driving, so its marker follows the street.
   const busShapes = useBusShapes(mapVehicles, isEdmonton);
@@ -691,9 +708,9 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     () =>
       clusterVehicles(mapVehicles, {
         expanded: expandedClusters,
-        keepSeparate: tracked?.vehicle ? busKey(tracked.vehicle) : null,
+        keepSeparate: followedKey,
       }),
-    [mapVehicles, expandedClusters, tracked?.vehicle]
+    [mapVehicles, expandedClusters, followedKey]
   );
 
   const expandCluster = (key) => {
@@ -846,7 +863,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
             {!journey.loading && journey.options[journeyIndex] && journeyViewOpen && (
               <JourneyDetail
                 option={journey.options[journeyIndex]}
-                vehicles={live.vehicles}
+                vehicles={trackingVehicles}
                 feedAt={live.fetchedAt}
                 onBack={() => setOptionsOpen(true)}
                 onClose={closeJourneyView}
@@ -925,12 +942,13 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
           locating={locating}
           navigating={navigating}
           tracking={tracking}
-          followBusKey={tracked?.vehicle ? busKey(tracked.vehicle) : null}
+          followBusKey={followedKey}
+          onFollowMove={setFollowPos}
         />
         {railOpen && journey.options[journeyIndex] && (
           <JourneyMapRail
             option={journey.options[journeyIndex]}
-            vehicles={live.vehicles}
+            vehicles={trackingVehicles}
             feedAt={live.fetchedAt}
             onClose={() => setRailOpen(false)}
             onSelectStop={(stop) => {
