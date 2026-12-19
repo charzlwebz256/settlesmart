@@ -1,15 +1,23 @@
-// A simple journey planner over the daily schedule index: direct routes first,
-// then at most one transfer, with walking legs estimated from straight-line
-// distance. Every departure and arrival comes from the schedule the city
-// publishes, so nothing on the timeline is a guess.
+// A journey planner over the daily schedule index: direct routes first, then one
+// and two transfers, with walking legs estimated from straight-line distance.
+// Every departure and arrival comes from the schedule the city publishes, so
+// nothing on the list is a guess.
 
 const WALK_MPS = (4.8 * 1000) / 3600;
 const MAX_WALK_M = 900;
+// Walking the whole way is only offered for a trip a person would really walk.
+const MAX_WALK_ONLY_M = 4000;
 const TRANSFER_BUFFER_S = 120;
 const HORIZON_S = 2 * 60 * 60;
-const MAX_OPTIONS = 4;
+const MAX_OPTIONS = 6;
+// Up to two departures of the same set of routes, so a frequent direct bus cannot
+// crowd out the transfer alternatives.
+const MAX_PER_PATTERN = 2;
+const DEPARTURES_PER_PATTERN = 3;
 const DAY_S = 24 * 60 * 60;
-const MAX_TRANSFER_CANDIDATES = 600;
+const MAX_TRANSFER_CANDIDATES = 400;
+const MAX_TWO_TRANSFER_CANDIDATES = 200;
+const MAX_TWO_TRANSFER_OPS = 40000;
 const EVENING_S = 20 * 60 * 60;
 
 function haversine(lat1, lon1, lat2, lon2) {
@@ -234,106 +242,81 @@ function nextDeparture(index, key, stopIndex, ready, pick = 'first', limit = rea
   return found;
 }
 
-function buildDirect(index, tripIds, best, from, to, now, waitBase) {
-  const times = index.durations[best.key];
-  const sequence = index.routeStops[best.key];
-  const alight = stopPoint(index, sequence[best.j]);
-  const board = stopPoint(index, best.board.id);
-  const walkS = walkSeconds(best.board.metres);
-  const finalMetres = haversine(alight.lat, alight.lng, to.lat, to.lng);
-  const finalS = walkSeconds(finalMetres);
-  const tripId = tripIds?.[best.dep.trip] || null;
-  const rideS = times[best.j] - times[best.i];
-
-  const legs = [
-    walkLeg(Math.max(1, Math.round(walkS / 60)), best.board.metres, from.name || 'Start', board.name),
-    boardLeg(index, best.key, best.board.id, best.dep.at, tripId),
-    {
-      kind: 'ride',
-      minutes: Math.max(1, Math.round(rideS / 60)),
-      stop_count: best.j - best.i,
-      stops: rideStops(index, best.key, best.i, best.j, best.dep.at),
-      pattern: best.key,
-      trip_id: tripId,
-      arrive_at: clockLabel(best.dep.at + rideS),
-    },
-  ];
-  if (finalS > 60) {
-    legs.push(walkLeg(Math.max(1, Math.round(finalS / 60)), finalMetres, alight.name, to.name || 'Destination'));
+// The next few departures a rider can still catch, so the same route can be
+// offered at the following times as well as the first one.
+function departureList(index, key, stopIndex, ready, count) {
+  const out = [];
+  const deps = index?.departures?.[key];
+  const times = index?.durations?.[key];
+  if (!Array.isArray(deps) || deps.length < 2 || !Array.isArray(times)) return out;
+  const offset = times[stopIndex];
+  if (!Number.isFinite(offset)) return out;
+  const limit = ready + HORIZON_S;
+  for (let i = 0; i < deps.length && out.length < count; i += 2) {
+    const first = deps[i];
+    if (!Number.isFinite(first)) continue;
+    let at = first + offset;
+    if (at < ready) at += DAY_S;
+    if (at < ready || at > limit) continue;
+    out.push({ at, trip: deps[i + 1] });
   }
-
-  const arrive = best.dep.at + rideS + finalS;
-  const depart = best.dep.at - walkS;
-  return {
-    kind: 'direct',
-    sig: `d:${best.key}:${best.i}:${best.j}`,
-    arrive,
-    depart,
-    total_minutes: Math.max(1, Math.round((arrive - depart) / 60)),
-    arrive_at: clockLabel(arrive),
-    depart_at: clockLabel(best.dep.at),
-    wait_minutes:
-      waitBase === null ? 0 : Math.max(0, Math.round((best.dep.at - (waitBase + walkS)) / 60)),
-    legs,
-  };
+  return out;
 }
 
-function buildTransfer(index, tripIds, found, from, to, now, waitBase) {
-  const timesA = index.durations[found.a.key];
-  const timesB = index.durations[found.b.key];
-  const board = stopPoint(index, found.a.board.id);
-  const transfer = stopPoint(index, found.transferStop);
-  const alight = stopPoint(index, index.routeStops[found.b.key][found.b.jB]);
-  const tripA = tripIds?.[found.a.dep.trip] || null;
-  const tripB = tripIds?.[found.b.dep.trip] || null;
-  const walkS = walkSeconds(found.a.board.metres);
+// One journey from any number of rides: the walk to the first stop, each bus and
+// the ride on it, any transfer between them, and the final walk. Every leg keeps
+// its own timetable time, so the detail view and the live feed line up.
+function buildJourney(index, tripIds, rides, from, to, waitBase) {
+  const first = rides[0];
+  const last = rides[rides.length - 1];
+  const lastTimes = index.durations[last.key];
+  const board = stopPoint(index, first.board.id);
+  const alight = stopPoint(index, index.routeStops[last.key][last.j]);
+  const walkS = walkSeconds(first.board.metres);
   const finalMetres = haversine(alight.lat, alight.lng, to.lat, to.lng);
   const finalS = walkSeconds(finalMetres);
-  const rideA = timesA[found.a.k] - timesA[found.a.i];
-  const rideB = timesB[found.b.jB] - timesB[found.b.kB];
 
   const legs = [
-    walkLeg(Math.max(1, Math.round(walkS / 60)), found.a.board.metres, from.name || 'Start', board.name),
-    boardLeg(index, found.a.key, found.a.board.id, found.a.dep.at, tripA),
-    {
-      kind: 'ride',
-      minutes: Math.max(1, Math.round(rideA / 60)),
-      stop_count: found.a.k - found.a.i,
-      stops: rideStops(index, found.a.key, found.a.i, found.a.k, found.a.dep.at),
-      pattern: found.a.key,
-      trip_id: tripA,
-      arrive_at: clockLabel(found.a.dep.at + rideA),
-    },
-    {
-      ...boardLeg(index, found.b.key, found.b.board || found.transferStop, found.b.dep.at, tripB),
-      transfer_from: transfer.name,
-    },
-    {
-      kind: 'ride',
-      minutes: Math.max(1, Math.round(rideB / 60)),
-      stop_count: found.b.jB - found.b.kB,
-      stops: rideStops(index, found.b.key, found.b.kB, found.b.jB, found.b.dep.at),
-      pattern: found.b.key,
-      trip_id: tripB,
-      arrive_at: clockLabel(found.b.dep.at + rideB),
-    },
+    walkLeg(Math.max(1, Math.round(walkS / 60)), first.board.metres, from.name || 'Start', board.name),
   ];
+
+  rides.forEach((ride) => {
+    const times = index.durations[ride.key];
+    const tripId = tripIds?.[ride.dep.trip] || null;
+    const entry = boardLeg(index, ride.key, ride.board.id, ride.dep.at, tripId);
+    if (ride.transferFrom) entry.transfer_from = ride.transferFrom;
+    legs.push(entry);
+    const rideS = times[ride.j] - times[ride.i];
+    legs.push({
+      kind: 'ride',
+      minutes: Math.max(1, Math.round(rideS / 60)),
+      stop_count: ride.j - ride.i,
+      stops: rideStops(index, ride.key, ride.i, ride.j, ride.dep.at),
+      pattern: ride.key,
+      trip_id: tripId,
+      arrive_at: clockLabel(ride.dep.at + rideS),
+    });
+  });
+
   if (finalS > 60) {
     legs.push(walkLeg(Math.max(1, Math.round(finalS / 60)), finalMetres, alight.name, to.name || 'Destination'));
   }
 
-  const arrive = found.arrive + finalS;
-  const depart = found.a.dep.at - walkS;
+  const arrive = last.dep.at + (lastTimes[last.j] - lastTimes[last.i]) + finalS;
+  const depart = first.dep.at - walkS;
   return {
-    kind: 'transfer',
-    sig: `t:${found.a.key}:${found.b.key}:${found.b.jB}`,
+    kind: rides.length === 1 ? 'direct' : 'transfer',
+    transfers: rides.length - 1,
+    sig: rides.map((ride) => `${ride.key}:${ride.i}:${ride.j}:${Math.round(ride.dep.at)}`).join('>'),
     arrive,
     depart,
     total_minutes: Math.max(1, Math.round((arrive - depart) / 60)),
     arrive_at: clockLabel(arrive),
-    depart_at: clockLabel(found.a.dep.at),
+    depart_at: clockLabel(depart),
+    board_at: clockLabel(first.dep.at),
     wait_minutes:
-      waitBase === null ? 0 : Math.max(0, Math.round((found.a.dep.at - (waitBase + walkS)) / 60)),
+      waitBase === null ? 0 : Math.max(0, Math.round((first.dep.at - (waitBase + walkS)) / 60)),
+    walk_minutes: Math.round((walkS + (finalS > 60 ? finalS : 0)) / 60),
     legs,
   };
 }
@@ -360,15 +343,20 @@ export function planJourney(index, tripIds, request) {
 
   // The departure to take from a stop for a ride ending at stop j: the first
   // catchable one when leaving at a time, the last that still lands on time when
-  // arriving by one, and the final one of the evening for Last.
-  const chooseDeparture = (key, i, j, ready) => {
+  // arriving by one, and the final one of the evening for Last. A hop that ends at
+  // a transfer has no walk to the destination, so only the last one subtracts it.
+  const chooseDeparture = (key, i, j, ready, final = true) => {
     const times = durations[key];
     if (!Array.isArray(times)) return null;
     if (mode === 'arrive') {
-      const stop = index?.stops?.[sequences[key]?.[j]];
+      const stop = final ? index?.stops?.[sequences[key]?.[j]] : null;
       const finalS = stop ? walkSeconds(haversine(stop[1], stop[2], to.lat, to.lng)) : 0;
       const latest = now - (times[j] - times[i]) - finalS;
       if (latest < ready) return null;
+      // A hop that ends at a transfer takes the earliest bus, so the connection
+      // after it is still catchable; the last ride takes the latest one that
+      // still lands on time.
+      if (!final) return nextDeparture(index, key, i, ready, 'first', ready + HORIZON_S);
       return nextDeparture(index, key, i, ready, 'last', latest);
     }
     if (mode === 'last') {
@@ -383,18 +371,21 @@ export function planJourney(index, tripIds, request) {
   // Walking the whole way is always an option when it is close enough. Arriving
   // by a time means leaving earlier, so the walk still lands on time.
   const directMetres = haversine(from.lat, from.lng, to.lat, to.lng);
-  if (directMetres <= MAX_WALK_M && mode !== 'last') {
+  if (directMetres <= MAX_WALK_ONLY_M && mode !== 'last') {
     const walkS = walkSeconds(directMetres);
     const walkDepart = mode === 'arrive' ? now - walkS : now;
     found.push({
       kind: 'walk',
+      transfers: 0,
       sig: 'walk',
       arrive: walkDepart + walkS,
       depart: walkDepart,
       total_minutes: Math.max(1, Math.round(walkS / 60)),
       arrive_at: clockLabel(walkDepart + walkS),
       depart_at: clockLabel(walkDepart),
+      board_at: null,
       wait_minutes: 0,
+      walk_minutes: Math.max(1, Math.round(walkS / 60)),
       legs: [
         walkLeg(Math.max(1, Math.round(walkS / 60)), directMetres, from.name || 'Start', to.name || 'Destination'),
       ],
@@ -402,7 +393,8 @@ export function planJourney(index, tripIds, request) {
   }
 
   if (boardStops.size > 0 && alightStops.size > 0) {
-    // One bus all the way.
+    // One bus all the way, at the first departure and the next ones after it.
+    const bestPerPattern = new Map();
     Object.keys(sequences).forEach((key) => {
       const sequence = sequences[key];
       const times = durations[key];
@@ -429,16 +421,34 @@ export function planJourney(index, tripIds, request) {
           (mode === 'arrive' ? arrive > best.arrive : mode === 'last' ? dep.at > best.dep.at : arrive < best.arrive);
         if (better) best = { key, i, j, board, dep, arrive };
       });
-      if (best) found.push(buildDirect(index, tripIds, best, from, to, now, waitBase));
+      if (best) bestPerPattern.set(key, best);
     });
 
-    // One transfer at a shared stop.
+    bestPerPattern.forEach((best) => {
+      const ready = searchReady + walkSeconds(best.board.metres);
+      const departures =
+        mode === 'leave' ? departureList(index, best.key, best.i, ready, DEPARTURES_PER_PATTERN) : [best.dep];
+      departures.forEach((dep) => {
+        found.push(
+          buildJourney(
+            index,
+            tripIds,
+            [{ key: best.key, board: best.board, i: best.i, j: best.j, dep }],
+            from,
+            to,
+            waitBase
+          )
+        );
+      });
+    });
+
     const byStop = patternsByStop(index);
     const boardPatterns = new Set();
     boardStops.forEach((board) => {
       (byStop.get(board.id) || []).forEach((key) => boardPatterns.add(key));
     });
 
+    // One transfer at a shared stop.
     let candidates = 0;
     boardPatterns.forEach((keyA) => {
       if (candidates >= MAX_TRANSFER_CANDIDATES) return;
@@ -461,7 +471,7 @@ export function planJourney(index, tripIds, request) {
         const transferStop = seqA[k];
         // Each possible transfer stop gets its own departure, so an arrival
         // deadline can still be met by boarding a little earlier.
-        const depA = chooseDeparture(keyA, start.i, k, readyA);
+        const depA = chooseDeparture(keyA, start.i, k, readyA, false);
         if (!depA) continue;
         const arriveK = depA.at + (timesA[k] - timesA[start.i]);
         const onwards = [];
@@ -470,7 +480,11 @@ export function planJourney(index, tripIds, request) {
             if (key !== keyA) onwards.push([key, nearId]);
           });
         });
+        // Two onward patterns per transfer stop, so one busy route does not hide
+        // the alternatives that leave from the same place.
+        let taken = 0;
         for (const [keyB, boardB] of onwards) {
+          if (taken >= 2) break;
           const seqB = sequences[keyB];
           const timesB = durations[keyB];
           if (!Array.isArray(seqB) || !Array.isArray(timesB)) continue;
@@ -487,26 +501,144 @@ export function planJourney(index, tripIds, request) {
           const depB = chooseDeparture(keyB, kB, jB, arriveK + TRANSFER_BUFFER_S);
           if (!depB) continue;
           candidates += 1;
+          taken += 1;
           found.push(
-            buildTransfer(
+            buildJourney(
               index,
               tripIds,
-              {
-                a: { key: keyA, i: start.i, k, board: start.board, dep: depA },
-                b: { key: keyB, kB, jB, dep: depB, board: boardB },
-                transferStop,
-                arrive: depB.at + (timesB[jB] - timesB[kB]),
-              },
+              [
+                { key: keyA, board: start.board, i: start.i, j: k, dep: depA },
+                {
+                  key: keyB,
+                  board: { id: boardB, metres: 0 },
+                  i: kB,
+                  j: jB,
+                  dep: depB,
+                  transferFrom: stopPoint(index, transferStop).name,
+                },
+              ],
               from,
               to,
-              now,
               waitBase
             )
           );
-          break;
         }
       }
     });
+
+    // Two transfers, bounded so a busy network still answers quickly.
+    if (mode !== 'last') {
+      let twoCount = 0;
+      let ops = 0;
+      boardPatterns.forEach((keyA) => {
+        if (twoCount >= MAX_TWO_TRANSFER_CANDIDATES || ops >= MAX_TWO_TRANSFER_OPS) return;
+        const seqA = sequences[keyA];
+        const timesA = durations[keyA];
+        if (!Array.isArray(seqA) || !Array.isArray(timesA)) return;
+
+        let start = null;
+        boardStops.forEach((board) => {
+          const i = seqA.indexOf(board.id);
+          if (i < 0 || i >= seqA.length - 3) return;
+          if (!start || board.metres < start.board.metres) start = { i, board };
+        });
+        if (!start) return;
+
+        const readyA = searchReady + walkSeconds(start.board.metres);
+
+        for (let k = start.i + 1; k < seqA.length - 2; k += 1) {
+          if (twoCount >= MAX_TWO_TRANSFER_CANDIDATES || ops >= MAX_TWO_TRANSFER_OPS) break;
+          ops += 1;
+          const firstStop = seqA[k];
+          const depA = chooseDeparture(keyA, start.i, k, readyA, false);
+          if (!depA) continue;
+          const arriveK = depA.at + (timesA[k] - timesA[start.i]);
+
+          const seconds = [];
+          stopsAtSamePlace(index, firstStop).forEach((nearId) => {
+            (byStop.get(nearId) || []).forEach((key) => {
+              if (key !== keyA) seconds.push([key, nearId]);
+            });
+          });
+
+          for (const [keyB, boardB] of seconds.slice(0, 6)) {
+            if (twoCount >= MAX_TWO_TRANSFER_CANDIDATES || ops >= MAX_TWO_TRANSFER_OPS) break;
+            const seqB = sequences[keyB];
+            const timesB = durations[keyB];
+            if (!Array.isArray(seqB) || !Array.isArray(timesB)) continue;
+            const kB = seqB.indexOf(boardB);
+            if (kB < 0 || kB >= seqB.length - 2) continue;
+
+            for (let m = kB + 1; m < seqB.length - 1; m += 1) {
+              if (twoCount >= MAX_TWO_TRANSFER_CANDIDATES || ops >= MAX_TWO_TRANSFER_OPS) break;
+              ops += 1;
+              const secondStop = seqB[m];
+              const depB = chooseDeparture(keyB, kB, m, arriveK + TRANSFER_BUFFER_S, false);
+              if (!depB) continue;
+              const arriveM = depB.at + (timesB[m] - timesB[kB]);
+
+              const thirds = [];
+              stopsAtSamePlace(index, secondStop).forEach((nearId) => {
+                (byStop.get(nearId) || []).forEach((key) => {
+                  if (key !== keyA && key !== keyB) thirds.push([key, nearId]);
+                });
+              });
+
+              let taken = 0;
+              for (const [keyC, boardC] of thirds.slice(0, 6)) {
+                const seqC = sequences[keyC];
+                const timesC = durations[keyC];
+                if (!Array.isArray(seqC) || !Array.isArray(timesC)) continue;
+                const kC = seqC.indexOf(boardC);
+                if (kC < 0 || kC >= seqC.length - 1) continue;
+                let jC = -1;
+                for (let n = kC + 1; n < seqC.length; n += 1) {
+                  if (alightStops.has(seqC[n])) {
+                    jC = n;
+                    break;
+                  }
+                }
+                if (jC < 0) continue;
+                const depC = chooseDeparture(keyC, kC, jC, arriveM + TRANSFER_BUFFER_S);
+                if (!depC) continue;
+                twoCount += 1;
+                found.push(
+                  buildJourney(
+                    index,
+                    tripIds,
+                    [
+                      { key: keyA, board: start.board, i: start.i, j: k, dep: depA },
+                      {
+                        key: keyB,
+                        board: { id: boardB, metres: 0 },
+                        i: kB,
+                        j: m,
+                        dep: depB,
+                        transferFrom: stopPoint(index, firstStop).name,
+                      },
+                      {
+                        key: keyC,
+                        board: { id: boardC, metres: 0 },
+                        i: kC,
+                        j: jC,
+                        dep: depC,
+                        transferFrom: stopPoint(index, secondStop).name,
+                      },
+                    ],
+                    from,
+                    to,
+                    waitBase
+                  )
+                );
+                taken += 1;
+                if (taken >= 1) break;
+              }
+              if (taken > 0) break;
+            }
+          }
+        }
+      });
+    }
   }
 
   // Arriving by a time keeps only the journeys that land in time, latest first.
@@ -517,12 +649,47 @@ export function planJourney(index, tripIds, request) {
   else inTime.sort((a, b) => a.arrive - b.arrive);
 
   const seen = new Set();
-  const options = [];
+  const unique = [];
   inTime.forEach((option) => {
     if (seen.has(option.sig)) return;
     seen.add(option.sig);
-    options.push(option);
+    unique.push(option);
   });
 
-  return { options: options.slice(0, MAX_OPTIONS), now: clockLabel(now), mode };
+  // The same journey reached at two different transfer stops reads identically in
+  // the list, so only the first of them is kept.
+  const patternKey = (option) =>
+    option.legs
+      .filter((leg) => leg.kind === 'board')
+      .map((leg) => leg.pattern)
+      .join('>');
+  const seenDisplay = new Set();
+  const distinct = [];
+  unique.forEach((option) => {
+    const display = `${patternKey(option)}|${option.depart_at}|${option.arrive_at}`;
+    if (seenDisplay.has(display)) return;
+    seenDisplay.add(display);
+    distinct.push(option);
+  });
+
+  // Six journeys at most, with no more than two of the same set of routes so a
+  // frequent direct bus cannot crowd out the transfer alternatives.
+  const picked = [];
+  const perPattern = new Map();
+  distinct.forEach((option) => {
+    if (picked.length >= MAX_OPTIONS) return;
+    const key = patternKey(option);
+    const count = perPattern.get(key) || 0;
+    if (count >= MAX_PER_PATTERN) return;
+    perPattern.set(key, count + 1);
+    picked.push(option);
+  });
+  if (picked.length < MAX_OPTIONS) {
+    distinct.forEach((option) => {
+      if (picked.length >= MAX_OPTIONS) return;
+      if (!picked.includes(option)) picked.push(option);
+    });
+  }
+
+  return { options: picked, now: clockLabel(now), mode };
 }

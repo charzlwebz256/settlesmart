@@ -37,6 +37,11 @@ import JourneyBottomBar from '@/components/transit/JourneyBottomBar';
 import JourneyTrackingPanel from '@/components/transit/JourneyTrackingPanel';
 import JourneyAlert from '@/components/transit/JourneyAlert';
 import JourneyMapRail from '@/components/transit/JourneyMapRail';
+import RouteOptionsScreen from '@/components/transit/RouteOptionsScreen';
+import { transferLabel } from '@/components/transit/RouteOptionCard';
+import ServiceAlertDialog from '@/components/transit/ServiceAlertDialog';
+import AlertsButton from '@/components/transit/AlertsButton';
+import useServiceAlerts from '@/hooks/useServiceAlerts';
 import { trackingState } from '@/lib/journeyTracking';
 import StartPointSheet from '@/components/transit/StartPointSheet';
 import JourneyTimeSheet from '@/components/transit/JourneyTimeSheet';
@@ -138,12 +143,28 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   });
   const [journey, setJourney] = useState({ options: [], loading: false, error: null });
   const [journeyIndex, setJourneyIndex] = useState(0);
+  // The list of journeys for the destination, opened as soon as one is planned.
+  const [optionsOpen, setOptionsOpen] = useState(false);
   // Following the journey: the rider's own position, their bus and the next move.
   const [tracking, setTracking] = useState(false);
   const [dismissedAlert, setDismissedAlert] = useState(null);
   const [journeySaved, setJourneySaved] = useState(false);
   // The bus route drawn over the map, hidden on request until the next journey.
   const [railOpen, setRailOpen] = useState(true);
+
+  // The routes the chosen journey runs on, so an alert that affects them is
+  // brought up once for the person planning the trip.
+  const journeyRoutes = useMemo(
+    () =>
+      journey.options[journeyIndex]
+        ? journey.options[journeyIndex].legs
+            .filter((leg) => leg.kind === 'board')
+            .flatMap((leg) => [leg.route_id, leg.route_short])
+            .filter(Boolean)
+        : [],
+    [journey.options, journeyIndex]
+  );
+  const serviceAlerts = useServiceAlerts({ alerts: live.alerts, journeyRoutes });
 
   // When the journey runs: leave now, leave at a time, arrive by one, or the
   // last departures of the evening. All of it in Edmonton's clock.
@@ -474,6 +495,8 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
         error: options.length ? null : 'No journey found just now. Try a nearby stop or another destination.',
       });
       setJourneyIndex(0);
+      // The list comes first: every journey found, then the one they pick.
+      setOptionsOpen(options.length > 0);
     } catch (_error) {
       setJourney({ options: [], loading: false, error: 'The schedule could not be reached. Try again.' });
     }
@@ -694,13 +717,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
       {/* Live Edmonton strip: service alerts, the open-data credit and the time
           of the last update, or one quiet line when the feed is down. */}
       {isEdmonton && (live.fetchedAt || live.unavailable) && (
-        <EtsLiveStrip
-          alerts={live.alerts}
-          fetchedAt={live.fetchedAt}
-          unavailable={live.unavailable}
-          onRouteSelect={(routeId) => setSelectedRoute((current) => (current === routeId ? null : routeId))}
-          selectedRoute={selectedRoute}
-        />
+        <EtsLiveStrip fetchedAt={live.fetchedAt} unavailable={live.unavailable} />
       )}
 
       <div className="space-y-2 px-3 pt-2">
@@ -767,11 +784,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
                     </span>
                   </p>
                   <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                    {journey.options[journeyIndex].kind === 'walk'
-                      ? 'Walk'
-                      : journey.options[journeyIndex].kind === 'transfer'
-                        ? '1 transfer'
-                        : 'Direct'}
+                    {transferLabel(journey.options[journeyIndex])}
                   </p>
                 </div>
                 <JourneyOverview
@@ -788,36 +801,13 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
                     setMapFocus({ lat: stop.lat, lng: stop.lng, zoom: 17, id: Date.now() });
                   }}
                 />
-                {journey.options.length > 1 && (
-                  <div className="mt-3 space-y-1 border-t border-border/50 pt-2">
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Also at</p>
-                    {journey.options.map((option, index) =>
-                      index === journeyIndex ? null : (
-                        <button
-                          key={option.sig}
-                          type="button"
-                          onClick={() => {
-                            setJourneyIndex(index);
-                            setJourneySaved(false);
-                            setDismissedAlert(null);
-                            setRailOpen(true);
-                          }}
-                          className="flex w-full items-center justify-between gap-2 rounded-lg px-1 py-1 text-left text-[11px] transition-colors hover:bg-muted"
-                        >
-                          <span className="truncate text-muted-foreground">
-                            {option.legs
-                              .filter((leg) => leg.kind === 'board')
-                              .map((leg) => leg.route_short)
-                              .join(' → ') || 'Walk'}
-                          </span>
-                          <span className="flex-shrink-0 font-semibold text-foreground">
-                            {option.arrive_at} · {option.total_minutes} min
-                          </span>
-                        </button>
-                      )
-                    )}
-                  </div>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setOptionsOpen(true)}
+                  className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border border-border/60 py-2 text-[11px] font-semibold text-primary transition-colors hover:bg-muted"
+                >
+                  All {journey.options.length} options
+                </button>
               </>
             )}
           </section>
@@ -908,6 +898,14 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
             shownRadius={nearby.shownRadius}
             className="absolute left-3 z-10"
             style={{ bottom: 'calc(3.75rem + env(safe-area-inset-bottom))' }}
+          />
+        )}
+        {isEdmonton && (
+          <AlertsButton
+            count={live.alerts?.length || 0}
+            onClick={serviceAlerts.openDialog}
+            className="absolute right-3 z-10"
+            style={{ bottom: 'calc(9.25rem + env(safe-area-inset-bottom))' }}
           />
         )}
         {selectedPin && (
@@ -1049,6 +1047,34 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
           onSave={saveCurrentJourney}
         />
       )}
+
+      <RouteOptionsScreen
+        open={optionsOpen}
+        onClose={() => setOptionsOpen(false)}
+        options={journey.options}
+        selectedSig={journey.options[journeyIndex]?.sig}
+        loading={journey.loading}
+        onSelect={(option) => {
+          const index = journey.options.indexOf(option);
+          if (index >= 0) setJourneyIndex(index);
+          setJourneySaved(false);
+          setDismissedAlert(null);
+          setRailOpen(true);
+          setOptionsOpen(false);
+        }}
+        timeLabel={timeChoiceLabel(timeChoice, lang, t, edmontonNow())}
+        onOpenTime={() => setTimeSheet(true)}
+      />
+
+      <ServiceAlertDialog
+        open={serviceAlerts.open}
+        alerts={serviceAlerts.alerts}
+        onClose={serviceAlerts.close}
+        onRouteSelect={(routeId) => {
+          setSelectedRoute((current) => (current === routeId ? null : routeId));
+          serviceAlerts.close();
+        }}
+      />
 
       <StartPointSheet
         open={startSheet}
