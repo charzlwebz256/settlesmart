@@ -31,6 +31,9 @@ import JourneySearch from '@/components/transit/JourneySearch';
 import JourneyTimeline from '@/components/transit/JourneyTimeline';
 import JourneyOverview from '@/components/transit/JourneyOverview';
 import JourneyBottomBar from '@/components/transit/JourneyBottomBar';
+import JourneyTrackingPanel from '@/components/transit/JourneyTrackingPanel';
+import JourneyAlert from '@/components/transit/JourneyAlert';
+import { trackingState } from '@/lib/journeyTracking';
 import StartPointSheet from '@/components/transit/StartPointSheet';
 import JourneyTimeSheet from '@/components/transit/JourneyTimeSheet';
 import BusRadiusControl from '@/components/transit/BusRadiusControl';
@@ -129,7 +132,9 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   const [toSearching, setToSearching] = useState(false);
   const [journey, setJourney] = useState({ options: [], loading: false, error: null });
   const [journeyIndex, setJourneyIndex] = useState(0);
-  const [journeyStarted, setJourneyStarted] = useState(false);
+  // Following the journey: the rider's own position, their bus and the next move.
+  const [tracking, setTracking] = useState(false);
+  const [dismissedAlert, setDismissedAlert] = useState(null);
   const [journeySaved, setJourneySaved] = useState(false);
 
   // When the journey runs: leave now, leave at a time, arrive by one, or the
@@ -485,8 +490,9 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     }
     if (!target || !Number.isFinite(target.lat) || !Number.isFinite(target.lng)) return;
     setJourney((current) => ({ ...current, loading: true, error: null }));
-    setJourneyStarted(false);
     setJourneySaved(false);
+    setTracking(false);
+    setDismissedAlert(null);
     try {
       const { data } = await base44.functions.invoke('etsLiveTransit', {
         action: 'journey',
@@ -537,8 +543,9 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
       lng: place.lng,
     });
     setJourney({ options: [], loading: false, error: null });
-    setJourneyStarted(false);
     setJourneySaved(false);
+    setTracking(false);
+    setDismissedAlert(null);
   };
 
   const saveCurrentJourney = () => {
@@ -580,8 +587,33 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     [position?.lat, position?.lng, effectiveStart?.lat, effectiveStart?.lng]
   );
   const nearby = useNearbyBuses(isEdmonton ? live.vehicles : NO_VEHICLES, nearCenter, busRadius);
+
+  // The journey being followed, worked out from the rider's own fix and the bus
+  // the feed says is running their trip.
+  const tracked = useMemo(
+    () =>
+      tracking && journey.options[journeyIndex]
+        ? trackingState({
+            option: journey.options[journeyIndex],
+            vehicles: live.vehicles,
+            feedAt: live.fetchedAt,
+            passenger: position,
+          })
+        : null,
+    [tracking, journey.options, journeyIndex, live.vehicles, live.fetchedAt, position?.lat, position?.lng]
+  );
+
+  // The rider's bus is always drawn, even when it is further out than the radius.
+  const mapVehicles = useMemo(() => {
+    if (!isEdmonton) return NO_VEHICLES;
+    const bus = tracked?.vehicle;
+    if (!bus) return nearby.buses;
+    const key = busKey(bus);
+    return nearby.buses.some((vehicle) => busKey(vehicle) === key) ? nearby.buses : [...nearby.buses, bus];
+  }, [isEdmonton, nearby.buses, tracked?.vehicle]);
+
   // The road each visible bus is driving, so its marker follows the street.
-  const busShapes = useBusShapes(isEdmonton ? nearby.buses : NO_VEHICLES, isEdmonton);
+  const busShapes = useBusShapes(mapVehicles, isEdmonton);
 
   // Pulling down on the transit page fixes the position again and re-plans the trip.
   const lastRefreshRef = useRef(refreshSignal);
@@ -707,6 +739,18 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
           }
         />
 
+        {tracked && (
+          <JourneyTrackingPanel
+            tracking={tracked}
+            address={myAddress}
+            accuracy={accuracy}
+            onStop={() => {
+              setTracking(false);
+              setDismissedAlert(null);
+            }}
+          />
+        )}
+
         {(journey.loading || journey.error || journey.options.length > 0) && (
           <section className="rounded-2xl border border-border/60 bg-card p-3">
             {journey.loading && (
@@ -759,8 +803,8 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
                           type="button"
                           onClick={() => {
                             setJourneyIndex(index);
-                            setJourneyStarted(false);
                             setJourneySaved(false);
+                            setDismissedAlert(null);
                           }}
                           className="flex w-full items-center justify-between gap-2 rounded-lg px-1 py-1 text-left text-[11px] transition-colors hover:bg-muted"
                         >
@@ -834,7 +878,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
             setSelectedBusKey(busKey(vehicle));
             setSelectedPin(null);
           }}
-          liveVehicles={isEdmonton ? nearby.buses : NO_VEHICLES}
+          liveVehicles={mapVehicles}
           busShapes={busShapes}
           indexStops={isEdmonton ? etsStops.stops : NO_STOPS}
           routeShape={isEdmonton ? routeShape.shape : NO_SHAPE}
@@ -842,6 +886,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
           onLocate={requestOnce}
           locating={locating}
           navigating={navigating}
+          tracking={tracking}
         />
         {isEdmonton && nearCenter && !locationConsent.pending && (
           <BusRadiusControl
@@ -865,6 +910,10 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
         )}
         {selectedBus && <LiveBusCard bus={selectedBus} onClose={() => setSelectedBusKey(null)} />}
         <TransitAppPromo />
+        <JourneyAlert
+          alert={tracked?.alert && tracked.alert.kind !== dismissedAlert ? tracked.alert : null}
+          onDismiss={() => setDismissedAlert(tracked?.alert?.kind || null)}
+        />
         <JourneyProgress
           navigating={navigating}
           arrived={arrived}
@@ -985,9 +1034,12 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
       {journey.options[journeyIndex] && (
         <JourneyBottomBar
           option={journey.options[journeyIndex]}
-          started={journeyStarted}
+          started={tracking}
           saved={journeySaved}
-          onStart={() => setJourneyStarted(true)}
+          onStart={() => {
+            setTracking(true);
+            setDismissedAlert(null);
+          }}
           onSave={saveCurrentJourney}
         />
       )}

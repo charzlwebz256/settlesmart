@@ -145,6 +145,7 @@ export default function SmartMap({
   onLocate,
   locating,
   navigating,
+  tracking,
   needsCompass,
   onEnableCompass,
 }) {
@@ -710,6 +711,16 @@ export default function SmartMap({
       mapRef.current.setZoom(zoomForAccuracy(accuracy));
     }
   }, [navigating]);
+
+  // Following a journey keeps the rider in view from the moment tracking starts.
+  useEffect(() => {
+    if (!ready || !mapRef.current || !tracking) return;
+    setFollow(true);
+    if (userPosition) {
+      mapRef.current.setCenter(userPosition);
+      mapRef.current.setZoom(zoomForAccuracy(accuracy));
+    }
+  }, [tracking]);
 
   // Follow me: the map keeps the rider in view as they move along the journey.
   useEffect(() => {
