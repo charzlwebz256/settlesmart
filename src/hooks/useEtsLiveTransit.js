@@ -1,0 +1,68 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { base44 } from '@/api/base44Client';
+
+// Live bus positions come from the backend function, which caches the decoded
+// feed for 20 seconds and never throws a feed failure at the page.
+const REFRESH_MS = 30 * 1000;
+
+const EMPTY = { vehicles: [], alerts: [], fetchedAt: null, live: false, unavailable: false };
+
+export default function useEtsLiveTransit(enabled) {
+  const [state, setState] = useState(EMPTY);
+  const inFlight = useRef(false);
+
+  const load = useCallback(async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    try {
+      const { data } = await base44.functions.invoke('etsLiveTransit', {});
+      const live = Boolean(data?.live);
+      setState({
+        vehicles: Array.isArray(data?.vehicles) ? data.vehicles : [],
+        alerts: Array.isArray(data?.alerts) ? data.alerts : [],
+        fetchedAt: data?.fetched_at || null,
+        live,
+        unavailable: !live,
+      });
+    } catch (_error) {
+      // A quiet line, never a spinner or an error state.
+      setState({ ...EMPTY, unavailable: true });
+    } finally {
+      inFlight.current = false;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!enabled) {
+      setState(EMPTY);
+      return undefined;
+    }
+
+    let timer = null;
+    const start = () => {
+      if (timer) return;
+      load();
+      timer = setInterval(load, REFRESH_MS);
+    };
+    const stop = () => {
+      if (!timer) return;
+      clearInterval(timer);
+      timer = null;
+    };
+    // Nothing is fetched while the tab is hidden, and the map catches up the
+    // moment it is back.
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') start();
+      else stop();
+    };
+
+    if (document.visibilityState === 'visible') start();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [enabled, load]);
+
+  return state;
+}

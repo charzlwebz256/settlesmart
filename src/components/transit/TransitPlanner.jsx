@@ -21,6 +21,10 @@ import { useLocation_ } from '@/lib/LocationContext';
 import { accuracyBand, distanceMeters } from '@/lib/geo';
 import { buildTrack, buildGuidance } from '@/lib/navigation';
 import { formatMinutes } from '@/lib/duration';
+import EtsLiveStrip from '@/components/transit/EtsLiveStrip';
+import LiveBusCard from '@/components/transit/LiveBusCard';
+import useEtsLiveTransit from '@/hooks/useEtsLiveTransit';
+import { busKey } from '@/lib/etsLive';
 
 const MODES = [
   { id: 'driving', label: 'Car', icon: Fuel },
@@ -28,6 +32,10 @@ const MODES = [
   { id: 'walking', label: 'Walk', icon: Footprints },
   { id: 'bicycling', label: 'Bike', icon: Bike },
 ];
+
+// A stable empty list, so the map's bus layer is not rebuilt on every render in
+// cities that have no live feed.
+const NO_VEHICLES = [];
 
 const REVERSE_AFTER_M = 25;
 const RELOAD_STOPS_AFTER_M = 400;
@@ -67,6 +75,11 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   const [viewProvince, setViewProvince] = useState(province || '');
   const [viewCity, setViewCity] = useState(city || '');
   const [cityLoading, setCityLoading] = useState(false);
+  // Live Edmonton buses and service alerts, only while Edmonton is the city on
+  // the map: every other city keeps the schedule view and sees no live section.
+  const isEdmonton = viewCity === 'Edmonton';
+  const live = useEtsLiveTransit(isEdmonton);
+  const [selectedBusKey, setSelectedBusKey] = useState(null);
   const [mapFocus, setMapFocus] = useState(null);
   const [selectedPin, setSelectedPin] = useState(null);
 
@@ -306,6 +319,13 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     return metres < 1000 ? `${Math.round(metres)} m away` : `${(metres / 1000).toFixed(1)} km away`;
   }, [selectedPin?.lat, selectedPin?.lng, position?.lat, position?.lng]);
 
+  // The tapped bus is looked up again on every refresh, so its position and the
+  // time it reported stay current while the card is open.
+  const selectedBus = useMemo(
+    () => live.vehicles.find((vehicle) => busKey(vehicle) === selectedBusKey) || null,
+    [live.vehicles, selectedBusKey]
+  );
+
   // Pulling down on the transit page fixes the position again and re-plans the trip.
   const lastRefreshRef = useRef(refreshSignal);
   useEffect(() => {
@@ -387,6 +407,16 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   const showDestStops = Boolean(destinationPoint) && (!position || distanceMeters(position, destinationPoint) > 700);
 
   return (
+    <>
+      {/* Live Edmonton strip: service alerts, the open-data credit and the time
+          of the last update, or one quiet line when the feed is down. */}
+      {isEdmonton && (live.fetchedAt || live.unavailable) && (
+        <EtsLiveStrip
+          alerts={live.alerts}
+          fetchedAt={live.fetchedAt}
+          unavailable={live.unavailable}
+        />
+      )}
     <div
       className={cn(
         'flex flex-col overflow-hidden md:flex-row',
@@ -427,7 +457,15 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
           onToggleStops={toggleStops}
           onPickDestination={pickDestination}
           onStopSelect={walkToStop}
-          onPinSelect={setSelectedPin}
+          onPinSelect={(pin) => {
+            setSelectedPin(pin);
+            setSelectedBusKey(null);
+          }}
+          onVehicleSelect={(vehicle) => {
+            setSelectedBusKey(busKey(vehicle));
+            setSelectedPin(null);
+          }}
+          liveVehicles={isEdmonton ? live.vehicles : NO_VEHICLES}
           focus={mapFocus}
           onLocate={requestOnce}
           locating={locating}
@@ -442,6 +480,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
             onWalk={selectedPin.stop ? () => walkToStop(selectedPin.stop) : null}
           />
         )}
+        {selectedBus && <LiveBusCard bus={selectedBus} onClose={() => setSelectedBusKey(null)} />}
         <TransitAppPromo />
         <JourneyProgress
           navigating={navigating}
@@ -559,5 +598,6 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
         </div>
       </aside>
     </div>
+    </>
   );
 }

@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 import { loadGoogleMaps, onMapsAuthFailure } from '@/lib/googleMaps';
 import { bearingBetween, distanceMeters } from '@/lib/geo';
 import DirectionArrow from '@/components/transit/DirectionArrow';
+import { busKey } from '@/lib/etsLive';
 
 const MAP_TYPES = [
   { id: 'roadmap', label: 'Map', icon: MapIcon },
@@ -78,6 +79,16 @@ function stopIcon(maps) {
   );
 }
 
+// A live Edmonton bus: a teal rounded square with a bus glyph, so it reads as a
+// vehicle at a glance and never as one of the service locations.
+function busIcon(maps) {
+  return svgIcon(
+    maps,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 30 30"><rect x="1.5" y="1.5" width="27" height="27" rx="8" fill="#0f766e" stroke="#ffffff" stroke-width="2.5"/><g fill="#ffffff"><rect x="8" y="8" width="14" height="10" rx="2"/><rect x="10.5" y="10" width="4" height="3.5" rx="1" fill="#0f766e"/><rect x="15.5" y="10" width="4" height="3.5" rx="1" fill="#0f766e"/><circle cx="10.5" cy="20.5" r="1.8"/><circle cx="19.5" cy="20.5" r="1.8"/></g></svg>`,
+    30
+  );
+}
+
 // Google Maps surface with live location, accuracy radius and touch-friendly controls.
 export default function SmartMap({
   userPosition,
@@ -90,12 +101,14 @@ export default function SmartMap({
   routeLegs,
   nearbyStops = [],
   busStations = [],
+  liveVehicles = [],
   showStops,
   stopsLoading,
   onToggleStops,
   onPickDestination,
   onStopSelect,
   onPinSelect,
+  onVehicleSelect,
   focus,
   onLocate,
   locating,
@@ -107,9 +120,11 @@ export default function SmartMap({
   const mapRef = useRef(null);
   const mapsRef = useRef(null);
   const overlays = useRef({ user: null, accuracy: null, route: null, routeLines: [], routeStops: [], points: [] });
+  // Live buses are moved, never redrawn, so a refresh does not make them blink.
+  const busMarkers = useRef(new Map());
   // Follow me keeps the rider in view until they take the map by hand.
-  const handlers = useRef({ onPickDestination, onStopSelect, onPinSelect });
-  handlers.current = { onPickDestination, onStopSelect, onPinSelect };
+  const handlers = useRef({ onPickDestination, onStopSelect, onPinSelect, onVehicleSelect });
+  handlers.current = { onPickDestination, onStopSelect, onPinSelect, onVehicleSelect };
 
   const [ready, setReady] = useState(false);
   const [failure, setFailure] = useState(null);
@@ -153,6 +168,7 @@ export default function SmartMap({
   const retry = () => {
     if (containerRef.current) containerRef.current.innerHTML = '';
     overlays.current = { user: null, accuracy: null, route: null, routeLines: [], routeStops: [], points: [] };
+    busMarkers.current.clear();
     mapRef.current = null;
     mapsRef.current = null;
     autoRetried.current = false;
@@ -317,6 +333,43 @@ export default function SmartMap({
 
     overlays.current.points = points;
   }, [ready, startCoords?.join(','), endCoords?.join(','), showStops, nearbyStops, busStations]);
+
+  // Live Edmonton buses: one marker per vehicle, moved on every refresh and
+  // removed as soon as the feed stops reporting it.
+  useEffect(() => {
+    if (!ready || !mapRef.current) return;
+    const maps = mapsRef.current;
+    const map = mapRef.current;
+    const icon = busIcon(maps);
+    const seen = new Set();
+
+    (liveVehicles || []).forEach((vehicle) => {
+      if (!Number.isFinite(vehicle?.latitude) || !Number.isFinite(vehicle?.longitude)) return;
+      const key = busKey(vehicle);
+      seen.add(key);
+      let marker = busMarkers.current.get(key);
+      if (!marker) {
+        marker = new maps.Marker({
+          map,
+          position: { lat: vehicle.latitude, lng: vehicle.longitude },
+          icon,
+          zIndex: 60,
+          title: vehicle.route_id ? `Route ${vehicle.route_id}` : 'Bus',
+        });
+        marker.addListener('click', () => handlers.current.onVehicleSelect?.(marker.currentVehicle));
+        busMarkers.current.set(key, marker);
+      } else {
+        marker.setPosition({ lat: vehicle.latitude, lng: vehicle.longitude });
+      }
+      marker.currentVehicle = vehicle;
+    });
+
+    busMarkers.current.forEach((marker, key) => {
+      if (seen.has(key)) return;
+      marker.setMap(null);
+      busMarkers.current.delete(key);
+    });
+  }, [ready, liveVehicles]);
 
   // A city chosen from the sidebar moves the map there, and the view stays put
   // instead of snapping back to the GPS fix.
