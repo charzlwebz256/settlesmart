@@ -390,6 +390,12 @@ export async function buildIndex() {
     patternWheelchairs[key] = value;
   });
 
+  // A build that found no timetable would silently take every journey off the
+  // map, so it fails instead and the previous index stays in service.
+  if (Object.keys(routeSequences).length === 0 || departureCount === 0) {
+    throw new Error('the GTFS build produced no timetable');
+  }
+
   let minLat = 90;
   let maxLat = -90;
   let minLng = 180;
