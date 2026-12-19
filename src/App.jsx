@@ -66,6 +66,7 @@ import ProtectedSignInPrompt from '@/components/ProtectedSignInPrompt';
 import LoadingScreen from '@/components/LoadingScreen';
 import RemindersStop from './pages/RemindersStop';
 import { LanguageProvider } from '@/lib/i18n/LanguageProvider';
+import { applyTheme, storedTheme } from '@/lib/theme';
 
 const AuthenticatedApp = () => {
   const { isLoadingAuth, isLoadingPublicSettings, authError } = useAuth();
@@ -169,8 +170,15 @@ const AuthenticatedApp = () => {
 
 function App() {
   useEffect(() => {
+    // A theme the person picked with the header switch wins over the system one.
+    const saved = storedTheme();
+    if (saved) {
+      applyTheme(saved);
+      return undefined;
+    }
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const apply = (e) => {
+      if (storedTheme()) return;
       document.documentElement.classList.toggle('dark', e.matches);
     };
     apply(mq);

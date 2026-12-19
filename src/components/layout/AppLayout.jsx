@@ -17,6 +17,7 @@ import useOverlayFocus from '@/hooks/useOverlayFocus';
 import { NAV_BAR, ROOT_TABS, getActiveTab, visibleGroups, EMERGENCY_LINK, navText } from '@/lib/navigationConfig';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
 import { flushQueuedConsents } from '@/lib/consent';
+import { applyTheme, saveTheme } from '@/lib/theme';
 
 export default function AppLayout() {
   const location = useLocation();
@@ -101,9 +102,10 @@ export default function AppLayout() {
   }, [menuOpen]);
 
   const toggleTheme = () => {
-    const html = document.documentElement;
-    html.classList.toggle('dark');
-    setIsDark(!isDark);
+    const next = isDark ? 'light' : 'dark';
+    applyTheme(next);
+    saveTheme(next);
+    setIsDark(next === 'dark');
   };
 
   const { data: profile } = useQuery({
@@ -227,8 +229,9 @@ export default function AppLayout() {
             </Link>
             <button
               onClick={toggleTheme}
-              className="hidden p-2 rounded-lg hover:bg-muted min-w-[44px] min-h-[44px] sm:flex items-center justify-center"
-              aria-label="Toggle theme"
+              className="flex min-w-[44px] min-h-[44px] items-center justify-center rounded-lg p-2 hover:bg-muted"
+              aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+              title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
             >
               {isDark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
             </button>
