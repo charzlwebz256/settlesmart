@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { LocateFixed, Radio, X } from 'lucide-react';
+import { LocateFixed, Radio } from 'lucide-react';
 import { agoText, findLiveVehicle, headsignLabel, nearestStopIndex } from '@/lib/journeyLive';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
 import RideSheetTimeline from './RideSheetTimeline';
+import RideStopDetail from './RideStopDetail';
 
 // Half height keeps the map in view, full height gives the list.
 const HALF_VH = 54;
@@ -17,9 +18,11 @@ const PROGRAMMATIC_MS = 700;
  * dragged to half height the map stays visible, dragged up the list takes the
  * screen. The map keeps following the vehicle behind it.
  */
-export default function JourneyRideSheet({ option, destination, vehicles, feedAt, onClose }) {
+export default function JourneyRideSheet({ option, destination, vehicles, feedAt }) {
   const { t } = useLanguage();
   const [expanded, setExpanded] = useState(true);
+  // The stop the rider tapped, with its own details.
+  const [selected, setSelected] = useState(null);
   const [dragHeight, setDragHeight] = useState(null);
   const [paused, setPaused] = useState(false);
   const [held, setHeld] = useState({ leg: -1, index: -1 });
@@ -78,6 +81,9 @@ export default function JourneyRideSheet({ option, destination, vehicles, feedAt
 
   useEffect(() => () => clearTimeout(pauseTimer.current), []);
 
+  // A new journey is a new list, so an old stop's details never linger.
+  useEffect(() => setSelected(null), [option]);
+
   const handleScroll = () => {
     if (Date.now() - programmaticRef.current < PROGRAMMATIC_MS) return;
     setPaused(true);
@@ -121,6 +127,7 @@ export default function JourneyRideSheet({ option, destination, vehicles, feedAt
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-50 mx-auto w-full max-w-xl">
+      {/* The details stay up for the whole ride: they are the ride. */}
       <div
         ref={sheetRef}
         className="flex flex-col overflow-hidden rounded-t-2xl border-t border-border/60 bg-card shadow-[0_-18px_40px_-20px_rgba(0,0,0,0.55)]"
@@ -166,15 +173,6 @@ export default function JourneyRideSheet({ option, destination, vehicles, feedAt
               </span>
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('journey.close')}
-            title={t('journey.close')}
-            className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            <X className="h-4 w-4" />
-          </button>
         </header>
 
         <div ref={boxRef} onScroll={handleScroll} className="flex-1 overflow-y-auto px-3 pb-24">
@@ -188,9 +186,18 @@ export default function JourneyRideSheet({ option, destination, vehicles, feedAt
             nextIndex={nextIndex}
             arrived={arrived}
             nextRef={nextRef}
+            onStopSelect={setSelected}
           />
         </div>
       </div>
+
+      {selected && (
+        <RideStopDetail
+          selection={selected}
+          vehicle={selected.leg === active.leg ? vehicle : null}
+          onClose={() => setSelected(null)}
+        />
+      )}
 
       {paused && !arrived && (
         <button

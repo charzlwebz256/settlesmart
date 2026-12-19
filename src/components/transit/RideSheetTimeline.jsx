@@ -1,4 +1,4 @@
-import { Bus, Check, Flag, Footprints } from 'lucide-react';
+import { Bus, Check, ChevronRight, Flag, Footprints } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { formatDistance, headsignLabel, minutesToStop } from '@/lib/journeyLive';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
@@ -71,6 +71,7 @@ export default function RideSheetTimeline({
   nextIndex,
   arrived,
   nextRef,
+  onStopSelect,
 }) {
   const { t } = useLanguage();
   if (!option) return null;
@@ -94,11 +95,12 @@ export default function RideSheetTimeline({
                 const isNext = index === activeIndex && live && stopIndex === nextIndex;
                 const minutes = isNext ? minutesToStop(stop, vehicle) : null;
                 return (
-                  <li
-                    key={`${stop.id}-${stopIndex}`}
-                    ref={isNext ? nextRef : null}
-                    className="relative flex items-start gap-2 py-1 pl-6"
-                  >
+                  <li key={`${stop.id}-${stopIndex}`} ref={isNext ? nextRef : null} className="list-none">
+                    <button
+                      type="button"
+                      onClick={() => onStopSelect?.({ stop, leg, passed, isNext })}
+                      className="relative flex w-full items-start gap-2 py-1 pl-6 pr-1 text-left transition-colors hover:bg-muted/50"
+                    >
                     <span
                       className={cn('absolute left-[7px] top-0 h-full w-0.5', passed ? 'bg-primary/30' : 'bg-border')}
                       aria-hidden="true"
@@ -134,6 +136,8 @@ export default function RideSheetTimeline({
                     {!passed && stop.at && (
                       <span className="flex-shrink-0 pt-0.5 text-[11px] font-semibold text-muted-foreground">{stop.at}</span>
                     )}
+                    <ChevronRight className="mt-0.5 h-3 w-3 flex-shrink-0 text-muted-foreground/60" aria-hidden="true" />
+                    </button>
                   </li>
                 );
               })}

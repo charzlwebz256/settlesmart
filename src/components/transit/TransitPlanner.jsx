@@ -1036,7 +1036,6 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
           destination={endInput}
           vehicles={live.vehicles}
           feedAt={live.fetchedAt}
-          onClose={() => setJourneyStarted(false)}
         />
       )}
 

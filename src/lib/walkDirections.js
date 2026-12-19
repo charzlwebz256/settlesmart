@@ -32,6 +32,5 @@ export function walkDirections(leg, fromPoint, toPoint, t) {
   else if (target) steps.push(t('journey.headToward', { target }));
 
   if (Number(leg.metres) > 40) steps.push(t('journey.continueMetres', { m: Math.round(leg.metres) }));
-  if (target) steps.push(t('journey.arriveAt', { target }));
   return steps;
 }
