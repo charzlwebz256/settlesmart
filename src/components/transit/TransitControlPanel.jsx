@@ -11,18 +11,6 @@ const inputClass =
 
 // The left column of the transit map: my location, directions, itinerary and nearby stations.
 export default function TransitControlPanel({
-  startInput,
-  startSuggestions,
-  showStartSuggestions,
-  onStartChange,
-  onStartFocus,
-  onStartSelect,
-  endInput,
-  endSuggestions,
-  showEndSuggestions,
-  onEndChange,
-  onEndFocus,
-  onEndSelect,
   modes,
   selectedMode,
   onModeChange,
@@ -38,7 +26,6 @@ export default function TransitControlPanel({
   hasPosition,
   locationConfirmed,
   onLocate,
-  onUseMyLocation,
   routeData,
   busStations,
   startLabel,
@@ -54,7 +41,6 @@ export default function TransitControlPanel({
   onViewCity,
   onShowCity,
   cityLoading,
-  viewingCity,
 }) {
   return (
     <div className="space-y-4">
@@ -73,9 +59,6 @@ export default function TransitControlPanel({
       <section className="rounded-2xl border border-border/60 bg-card p-3 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">City on the map</p>
-          {viewingCity && (
-            <span className="truncate text-[10px] font-semibold text-primary">{viewingCity}</span>
-          )}
         </div>
         <div className="grid grid-cols-2 gap-1.5">
           <select
@@ -126,74 +109,6 @@ export default function TransitControlPanel({
       />
 
       <section className="rounded-2xl border border-border/60 bg-card p-3 space-y-3">
-        {/* Starting point */}
-        <div className="space-y-1.5">
-          <label className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Starting point</label>
-          <div className="flex gap-2">
-            <div className="flex-1 relative min-w-0">
-              <input
-                value={startInput}
-                onChange={(e) => onStartChange(e.target.value)}
-                onFocus={onStartFocus}
-                placeholder={resolvingAddress ? 'Finding your address…' : 'Your location or address'}
-                className={inputClass}
-              />
-              {showStartSuggestions && startSuggestions.length > 0 && (
-                <div className="absolute top-full left-0 right-0 mt-1 bg-card border border-border/50 rounded-lg shadow-lg z-[1100] max-h-40 overflow-y-auto">
-                  {startSuggestions.map((place, i) => (
-                    <button
-                      key={i}
-                      onClick={() => onStartSelect(place)}
-                      className="w-full text-left px-3 py-2 text-sm hover:bg-muted transition-colors border-b border-border/30 last:border-0"
-                    >
-                      <div className="font-medium text-foreground">{place.name}</div>
-                      <div className="text-xs text-muted-foreground">{place.address}</div>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={onUseMyLocation}
-              disabled={!hasPosition || resolvingAddress}
-              title="Use my address"
-              className="rounded-lg flex-shrink-0"
-            >
-              {resolvingAddress ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Navigation className="w-3.5 h-3.5" />}
-            </Button>
-          </div>
-        </div>
-
-        {/* Destination */}
-        <div className="space-y-1.5">
-          <label className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Destination</label>
-          <div className="relative">
-            <input
-              value={endInput}
-              onChange={(e) => onEndChange(e.target.value)}
-              onFocus={onEndFocus}
-              placeholder="Where to?"
-              className={inputClass}
-            />
-            {showEndSuggestions && endSuggestions.length > 0 && (
-              <div className="absolute top-full left-0 right-0 mt-1 bg-card border border-border/50 rounded-lg shadow-lg z-[1100] max-h-40 overflow-y-auto">
-                {endSuggestions.map((place, i) => (
-                  <button
-                    key={i}
-                    onClick={() => onEndSelect(place)}
-                    className="w-full text-left px-3 py-2 text-sm hover:bg-muted transition-colors border-b border-border/30 last:border-0"
-                  >
-                    <div className="font-medium text-foreground">{place.name}</div>
-                    <div className="text-xs text-muted-foreground">{place.address}</div>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-
         {/* Transport mode */}
         <div className="space-y-1.5">
           <label className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Transport mode</label>

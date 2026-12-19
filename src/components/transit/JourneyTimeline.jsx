@@ -1,163 +1,190 @@
-import { useState } from 'react';
-import { Bike, Bus, Car, ChevronDown, Footprints, Ship, Train } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Bus, ChevronDown, Footprints, Radio } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { formatMinutes } from '@/lib/duration';
+import { distanceMeters } from '@/lib/geo';
+import { reportedAgo } from '@/lib/etsLive';
+import { useLanguage } from '@/lib/i18n/LanguageProvider';
 
-const KIND_META = {
-  walk: { icon: Footprints },
-  bike: { icon: Bike },
-  bus: { icon: Bus },
-  train: { icon: Train },
-  tram: { icon: Train },
-  ferry: { icon: Ship },
-  driving: { icon: Car },
-};
+// A position older than this is not where the bus is any more.
+const STALE_S = 90;
 
-const transitTime = (iso) => {
-  if (!iso) return '';
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-};
+// The live vehicle running this leg, if the feed still has it: the exact trip
+// when it is reporting, otherwise the one bus on the same route and direction.
+function findLive(leg, vehicles, feedAt) {
+  if (feedAt) {
+    const age = (Date.now() - new Date(feedAt).getTime()) / 1000;
+    if (Number.isFinite(age) && age > STALE_S) return null;
+  }
+  const fresh = (vehicle) => !Number.isFinite(vehicle.age_seconds) || vehicle.age_seconds <= STALE_S;
+  const list = (vehicles || []).filter(fresh);
+  const exact = leg.trip_id ? list.find((vehicle) => vehicle.trip_id === leg.trip_id) : null;
+  if (exact) return exact;
+  if (!leg.pattern) return null;
+  const sameRoute = list.filter((vehicle) => `${vehicle.route_id}|${vehicle.direction}` === leg.pattern);
+  return sameRoute.length === 1 ? sameRoute[0] : null;
+}
 
-const distanceText = (meters) => {
-  if (!Number.isFinite(meters) || meters <= 0) return '';
-  return meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${Math.round(meters)} m`;
-};
+// Which stop of the ride the bus has just passed.
+function nearestStop(stops, vehicle) {
+  let index = -1;
+  let best = Infinity;
+  (stops || []).forEach((stop, position) => {
+    if (!Number.isFinite(stop.lat) || !Number.isFinite(stop.lng)) return;
+    const metres = distanceMeters(
+      { lat: stop.lat, lng: stop.lng },
+      { lat: vehicle.latitude, lng: vehicle.longitude }
+    );
+    if (metres < best) {
+      best = metres;
+      index = position;
+    }
+  });
+  return index;
+}
 
-const isTransitLeg = (leg) => !['walk', 'bike', 'driving'].includes(leg.kind);
+function agoLabel(t, vehicle) {
+  const ago = reportedAgo(vehicle.timestamp);
+  if (!ago) return null;
+  if (ago.unit === 'now') return t('transitLive.reportedNow');
+  if (ago.unit === 'seconds') return t('transitLive.reportedSeconds', { n: ago.value });
+  return t('transitLive.reportedMinutes', { n: ago.value });
+}
 
-// The whole journey, leg by leg: every board, transfer and arrival.
-export default function JourneyTimeline({ legs, startLabel, endLabel }) {
-  const [expanded, setExpanded] = useState({});
+function WalkLeg({ leg }) {
+  return (
+    <li className="relative pl-9">
+      <span className="absolute left-[9px] top-1 h-full w-0.5 bg-border" aria-hidden="true" />
+      <span className="absolute left-0 top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-muted text-muted-foreground">
+        <Footprints className="h-3 w-3" />
+      </span>
+      <p className="text-[13px] font-semibold text-foreground">Walk {leg.minutes} min</p>
+      <p className="text-[11px] text-muted-foreground">
+        {leg.metres} m{leg.to_name ? ` to ${leg.to_name}` : ''}
+      </p>
+    </li>
+  );
+}
 
-  if (!Array.isArray(legs) || legs.length === 0) return null;
+function BoardLeg({ leg, vehicles, feedAt }) {
+  const live = findLive(leg, vehicles, feedAt);
+  return (
+    <li className="relative pl-9">
+      <span className="absolute left-[9px] top-1 h-full w-0.5 bg-border" aria-hidden="true" />
+      <span className="absolute left-0 top-0.5 h-5 w-5 rounded-full border-2 border-primary bg-card" aria-hidden="true" />
+      {leg.transfer_from && (
+        <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+          Transfer at {leg.transfer_from}
+        </p>
+      )}
+      <p className="truncate text-[13px] font-semibold text-foreground">{leg.stop?.name}</p>
+      <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+        <span
+          className="rounded px-1.5 py-0.5 text-[10px] font-bold text-white"
+          style={{ backgroundColor: leg.route_color || '#0f766e' }}
+        >
+          {leg.route_short}
+        </span>
+        <span className="truncate">
+          {leg.headsign ? `to ${leg.headsign}` : leg.route_long || ''}
+        </span>
+      </p>
+      <p className="mt-0.5 text-[11px] font-semibold">
+        <span className="text-foreground">{leg.depart_at}</span>
+        <span className={cn('ml-1.5 rounded px-1.5 py-0.5 text-[10px] font-bold', live ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground')}>
+          {live ? 'Live' : 'Scheduled'}
+        </span>
+      </p>
+    </li>
+  );
+}
 
-  const nameFor = (name) => {
-    if (name === 'your start') return startLabel || 'Your location';
-    if (name === 'your destination') return endLabel || 'Destination';
-    return name;
-  };
+function RideLeg({ leg, vehicles, feedAt }) {
+  const { t } = useLanguage();
+  const [open, setOpen] = useState(false);
+  const [reached, setReached] = useState(-1);
+  const vehicle = findLive(leg, vehicles, feedAt);
+  const nearest = vehicle ? nearestStop(leg.stops, vehicle) : -1;
+
+  // The marker only ever moves forward along the ride, and only when a live
+  // position says so: without one it stays on the scheduled stop.
+  useEffect(() => {
+    setReached((current) => {
+      if (nearest < 0) return -1;
+      return current < 0 ? nearest : Math.max(current, nearest);
+    });
+  }, [nearest]);
+
+  const at = reached >= 0 ? leg.stops?.[reached]?.name : null;
+  const ago = vehicle ? agoLabel(t, vehicle) : null;
 
   return (
-    <ol className="space-y-0">
-      {legs.map((leg, index) => {
-        const meta = KIND_META[leg.kind] || KIND_META.bus;
-        const Icon = meta.icon;
-        const transit = isTransitLeg(leg);
-        const open = Boolean(expanded[index]);
-        const distance = distanceText(leg.distance_m);
-
-        return (
-          <li key={index} className="flex gap-2.5">
-            {/* Timeline rail: solid for riding, dashed for walking */}
-            <div className="flex w-3 flex-col items-center">
-              <span className="mt-1.5 h-2.5 w-2.5 flex-shrink-0 rounded-full border-2 border-primary bg-card" />
-              <span
-                className={cn(
-                  'my-0.5 w-0 flex-1',
-                  transit ? 'border-l-2 border-primary' : 'border-l-2 border-dashed border-muted-foreground/50'
-                )}
-              />
-            </div>
-
-            <div className="min-w-0 flex-1 pb-3">
-              <p className="text-[11px] font-bold text-foreground">
-                {transitTime(leg.start_at) || 'Now'}
-                <span className="font-medium text-muted-foreground"> · {nameFor(leg.from_name)}</span>
-              </p>
-
-              <div className="mt-1 rounded-xl border border-border/60 bg-muted/20 p-2">
-                {transit ? (
-                  <>
-                    <div className="flex items-center gap-1.5">
-                      {leg.route_name ? (
-                        <span
-                          className="rounded-md px-1.5 py-0.5 text-[11px] font-bold text-white"
-                          style={{ backgroundColor: leg.color || '#1a73e8' }}
-                        >
-                          {leg.route_name}
-                        </span>
-                      ) : (
-                        <span className="rounded-md bg-primary px-1.5 py-0.5 text-[11px] font-bold text-primary-foreground">
-                          {leg.label}
-                        </span>
-                      )}
-                      <Icon className="h-3.5 w-3.5 text-foreground" />
-                      <span className="truncate text-[11px] font-semibold text-foreground">
-                        {leg.headsign ? `toward ${leg.headsign}` : leg.long_name || leg.label}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-[11px] text-muted-foreground">
-                      {formatMinutes(leg.duration_minutes)}
-                      {leg.stops_count ? ` · ${leg.stops_count} stops` : ''}
-                      {distance ? ` · ${distance}` : ''}
-                      {leg.agency ? ` · ${leg.agency}` : ''}
-                    </p>
-                    <div className="mt-1.5 space-y-0.5 border-t border-border/40 pt-1.5 text-[11px]">
-                      <p className="text-foreground">
-                        <span className="font-semibold">Board</span> {nameFor(leg.from_name)}
-                      </p>
-                      <p className="text-foreground">
-                        <span className="font-semibold">Get off</span> {nameFor(leg.to_name)}
-                      </p>
-                    </div>
-                    {leg.intermediate_stops?.length > 0 && (
-                      <>
-                        <button
-                          onClick={() => setExpanded((prev) => ({ ...prev, [index]: !open }))}
-                          className="mt-1.5 flex w-full items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-primary"
-                        >
-                          {leg.intermediate_stops.length} stops on the way
-                          <ChevronDown className={cn('h-3 w-3 transition-transform', open && 'rotate-180')} />
-                        </button>
-                        {open && (
-                          <ul className="mt-1 space-y-0.5 text-[11px] text-muted-foreground">
-                            {leg.intermediate_stops.map((stop, stopIndex) => (
-                              <li key={stopIndex} className="flex items-start gap-1.5">
-                                <span className="mt-1.5 h-1 w-1 flex-shrink-0 rounded-full bg-muted-foreground/60" />
-                                {stop.name}
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <div className="flex items-center gap-1.5">
-                      <Icon className="h-3.5 w-3.5 text-foreground" />
-                      <span className="text-[11px] font-semibold text-foreground">{leg.label}</span>
-                      <span className="text-[11px] text-muted-foreground">
-                        {formatMinutes(leg.duration_minutes)}{distance ? ` · ${distance}` : ''}
-                      </span>
-                      <button
-                        onClick={() => setExpanded((prev) => ({ ...prev, [index]: !open }))}
-                        aria-label="Toggle walking details"
-                        className="ml-auto rounded-md p-0.5 hover:bg-muted"
-                      >
-                        <ChevronDown className={cn('h-3.5 w-3.5 text-muted-foreground transition-transform', open && 'rotate-180')} />
-                      </button>
-                    </div>
-                    {open && (
-                      <p className="mt-1 text-[11px] text-muted-foreground">
-                        From {nameFor(leg.from_name)} to {nameFor(leg.to_name)}
-                        {distance ? ` · about ${distance}` : ''}
-                      </p>
-                    )}
-                  </>
-                )}
-              </div>
-
-              {index === legs.length - 1 && (
-                <p className="mt-1.5 text-[11px] font-bold text-foreground">
-                  {transitTime(leg.end_at) || 'Arrive'}
-                  <span className="font-medium text-muted-foreground"> · {nameFor(leg.to_name)}</span>
-                </p>
+    <li className="relative pl-9">
+      <span className="absolute left-[9px] top-1 h-full w-0.5 bg-border" aria-hidden="true" />
+      <span className="absolute left-0 top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-primary/10 text-primary">
+        <Bus className="h-3 w-3" />
+      </span>
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-2 text-left"
+      >
+        <span className="text-[13px] font-semibold text-foreground">
+          Ride {leg.stop_count} stops ({leg.minutes} min)
+        </span>
+        <ChevronDown className={cn('h-3.5 w-3.5 flex-shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} />
+      </button>
+      <p className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] font-semibold text-muted-foreground">
+        {vehicle ? (
+          <>
+            <Radio className="h-2.5 w-2.5 text-primary" />
+            <span className="text-primary">Live</span>
+            {at && <span>· at {at}</span>}
+            {ago && <span>· {ago}</span>}
+          </>
+        ) : (
+          <span>Scheduled</span>
+        )}
+      </p>
+      {open && (
+        <ol className="mt-1 space-y-0.5 border-l border-border/60 pl-2">
+          {(leg.stops || []).map((stop, index) => (
+            <li key={`${stop.id}-${index}`} className="flex items-center gap-1.5 py-0.5 text-[11px]">
+              {vehicle && index === reached ? (
+                <Bus className="h-3 w-3 flex-shrink-0 text-primary" />
+              ) : !vehicle && index === 0 ? (
+                <Bus className="h-3 w-3 flex-shrink-0 text-muted-foreground" />
+              ) : (
+                <span
+                  className={cn(
+                    'h-1 w-1 flex-shrink-0 rounded-full',
+                    vehicle && index <= reached ? 'bg-primary' : 'bg-muted-foreground/40'
+                  )}
+                />
               )}
-            </div>
-          </li>
-        );
+              <span className={cn('truncate', vehicle && index <= reached ? 'text-muted-foreground' : 'text-foreground')}>
+                {stop.name}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </li>
+  );
+}
+
+// The itinerary, top to bottom: walk, board, ride, and any final walk, with the
+// live bus sitting on the stop it has just passed.
+export default function JourneyTimeline({ option, vehicles, feedAt }) {
+  if (!option) return null;
+  return (
+    <ol className="space-y-2.5">
+      {option.legs.map((leg, index) => {
+        if (leg.kind === 'walk') return <WalkLeg key={`w-${index}`} leg={leg} />;
+        if (leg.kind === 'board') {
+          return <BoardLeg key={`b-${index}`} leg={leg} vehicles={vehicles} feedAt={feedAt} />;
+        }
+        return <RideLeg key={`r-${index}`} leg={leg} vehicles={vehicles} feedAt={feedAt} />;
       })}
     </ol>
   );

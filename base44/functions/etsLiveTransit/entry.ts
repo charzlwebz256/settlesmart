@@ -16,6 +16,7 @@ import {
   shapeFor,
   stopsList,
 } from '../../shared/transitIndex.ts';
+import { planJourney, searchStops } from '../../shared/journeyPlan.ts';
 
 const VEHICLES_URL = 'https://gtfs.edmonton.ca/TMGTFSRealTimeWebService/Vehicle/VehiclePositions.pb';
 const ALERTS_URL = 'https://gtfs.edmonton.ca/TMGTFSRealTimeWebService/Alert/Alerts.pb';
@@ -227,14 +228,27 @@ export default async function (req) {
     const action = body?.action || 'live';
     const base44 = createClientFromRequest(req);
 
-    // The stops and a route shape come from the daily schedule index, fetched
-    // only when the rider asks for them.
-    if (action === 'stops' || action === 'route') {
+    // The stops, a route shape, a stop search and a planned journey all come from
+    // the daily schedule index, fetched only when the rider asks for them.
+    if (action === 'stops' || action === 'route' || action === 'search_stops' || action === 'journey') {
       const loaded = await loadIndex(base44);
       if (!loaded?.index) {
+        if (action === 'journey') return Response.json({ ready: false, options: [] });
+        if (action === 'search_stops') return Response.json({ stops: [] });
         return Response.json(action === 'stops' ? { stops: [] } : { shape: [] });
       }
       if (action === 'stops') return Response.json({ stops: stopsList(loaded.index) });
+
+      if (action === 'search_stops') {
+        return Response.json({ stops: searchStops(loaded.index, body?.q, 8) });
+      }
+
+      if (action === 'journey') {
+        return Response.json({
+          ready: true,
+          ...planJourney(loaded.index, loaded.tripIds, { from: body?.from, to: body?.to, now: body?.now }),
+        });
+      }
 
       const routeId = String(body?.route_id || '').trim();
       if (!routeId) return Response.json({ error: 'route_id is required' }, { status: 400 });

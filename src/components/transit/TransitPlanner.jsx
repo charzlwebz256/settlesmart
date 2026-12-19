@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { base44 } from '@/api/base44Client';
-import { Bike, Bus, Footprints, Fuel } from 'lucide-react';
+import { Bike, Bus, Footprints, Fuel, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import SmartMap from '@/components/transit/SmartMap';
 import MapPinCard from '@/components/transit/MapPinCard';
@@ -26,6 +26,12 @@ import LiveBusCard from '@/components/transit/LiveBusCard';
 import useEtsLiveTransit from '@/hooks/useEtsLiveTransit';
 import { useEtsRouteShape, useEtsStops } from '@/hooks/useEtsIndex';
 import { busKey } from '@/lib/etsLive';
+import JourneySearch from '@/components/transit/JourneySearch';
+import JourneyTimeline from '@/components/transit/JourneyTimeline';
+import JourneyBottomBar from '@/components/transit/JourneyBottomBar';
+import StartPointSheet from '@/components/transit/StartPointSheet';
+import useStartPoint from '@/hooks/useStartPoint';
+import { saveJourney } from '@/lib/startPoint';
 
 const MODES = [
   { id: 'driving', label: 'Car', icon: Fuel },
@@ -75,8 +81,9 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   const stopsCenterRef = useRef(null);
   const { city, province } = useLocation_();
   // The map can be moved to any city in Canada, independent of the rider's GPS.
-  const [viewProvince, setViewProvince] = useState(province || '');
-  const [viewCity, setViewCity] = useState(city || '');
+  // With no saved city the map opens on Edmonton, whose schedule the journeys use.
+  const [viewProvince, setViewProvince] = useState(city ? province || '' : 'Alberta');
+  const [viewCity, setViewCity] = useState(city || 'Edmonton');
   const [cityLoading, setCityLoading] = useState(false);
   // Live Edmonton buses and service alerts, only while Edmonton is the city on
   // the map: every other city keeps the schedule view and sees no live section.
@@ -90,6 +97,19 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   const routeShape = useEtsRouteShape(isEdmonton ? selectedRoute : null);
   const [mapFocus, setMapFocus] = useState(null);
   const [selectedPin, setSelectedPin] = useState(null);
+
+  // A journey starts from one saved place, never from the device: the start is
+  // asked for once, then kept on this device and on the profile.
+  const { start, startReady, save: saveStart } = useStartPoint();
+  const [startSheet, setStartSheet] = useState(false);
+  const [startAsked, setStartAsked] = useState(false);
+  const [toQuery, setToQuery] = useState('');
+  const [toSuggestions, setToSuggestions] = useState([]);
+  const [toSearching, setToSearching] = useState(false);
+  const [journey, setJourney] = useState({ options: [], loading: false, error: null });
+  const [journeyIndex, setJourneyIndex] = useState(0);
+  const [journeyStarted, setJourneyStarted] = useState(false);
+  const [journeySaved, setJourneySaved] = useState(false);
 
   // Location is explained in the page first; nothing is requested until Allow,
   // and Not now leaves the planner fully usable with a typed start point.
@@ -106,7 +126,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     locating,
     confirmed: locationConfirmed,
     requestOnce,
-  } = useDeviceLocation({ autoStart: locationConsent.granted && (autoLocate || !embedded) });
+  } = useDeviceLocation({ autoStart: locationConsent.granted && autoLocate });
 
   // The compass is what makes the direction arrow point the right way while standing still.
   const compass = useDeviceOrientation();
@@ -149,11 +169,6 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
         if (place.in_canada === false) return;
         setMyAddress(place.address);
         setMyPostal(place.postal_code || '');
-        if (!startLockedRef.current) {
-          startLockedRef.current = true;
-          setStartInput(place.address);
-          setStartCoords([position.lat, position.lng]);
-        }
       })
       .finally(() => {
         if (alive) setResolvingAddress(false);
@@ -306,7 +321,6 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
       const coords = await geocodeAddress(label);
       if (!coords) return;
       setMapFocus({ lat: coords[0], lng: coords[1], zoom: 12, id: Date.now() });
-      setSelectedPin({ type: 'city', name: viewCity, address: label, lat: coords[0], lng: coords[1] });
     } finally {
       setCityLoading(false);
     }
@@ -319,6 +333,136 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     setShowEndSuggestions(false);
     setSelectedPin(null);
     getRoute({ end: [pin.lat, pin.lng] });
+  };
+
+  // Ask for a start point once, when nothing is saved yet.
+  useEffect(() => {
+    if (!startReady || start || startAsked) return;
+    setStartAsked(true);
+    setStartSheet(true);
+  }, [startReady, start, startAsked]);
+
+  // The saved start is the only origin: the map and the device never move it.
+  useEffect(() => {
+    if (!start) return;
+    setStartCoords([start.lat, start.lng]);
+    setStartInput(start.name || start.address || 'Start');
+  }, [start?.lat, start?.lng, start?.name]);
+
+  // A destination is searched against the schedule itself and the address book.
+  useEffect(() => {
+    const text = toQuery.trim();
+    if (!isEdmonton || text.length < 2) {
+      setToSuggestions([]);
+      return undefined;
+    }
+    let alive = true;
+    setToSearching(true);
+    const timer = setTimeout(async () => {
+      try {
+        const [stopsResult, placesResult] = await Promise.all([
+          base44.functions.invoke('etsLiveTransit', { action: 'search_stops', q: text }),
+          base44.functions.invoke('localAreaInfo', { action: 'place_lookup', query: text, city, province }),
+        ]);
+        if (!alive) return;
+        const stops = (stopsResult.data?.stops || []).map((stop) => ({
+          kind: 'stop',
+          id: stop.id,
+          name: stop.name,
+          address: 'Transit stop',
+          lat: stop.lat,
+          lng: stop.lng,
+        }));
+        const places = (placesResult.data?.places || []).map((place) => ({
+          kind: 'place',
+          name: place.name,
+          address: place.address,
+          lat: place.lat,
+          lng: place.lng,
+        }));
+        setToSuggestions([...stops, ...places].slice(0, 8));
+      } catch (_error) {
+        if (alive) setToSuggestions([]);
+      } finally {
+        if (alive) setToSearching(false);
+      }
+    }, 350);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [toQuery, isEdmonton, city, province]);
+
+  const planJourneyTo = async (destination) => {
+    if (!start) {
+      setStartSheet(true);
+      return;
+    }
+    let target = destination || (endCoords ? { name: endInput, lat: endCoords[0], lng: endCoords[1] } : null);
+    if (!target && toQuery.trim()) {
+      const coords = await geocodeAddress(toQuery);
+      if (coords) {
+        target = { name: toQuery, lat: coords[0], lng: coords[1] };
+        setEndCoords(coords);
+        setEndInput(toQuery);
+      }
+    }
+    if (!target || !Number.isFinite(target.lat) || !Number.isFinite(target.lng)) return;
+    setJourney((current) => ({ ...current, loading: true, error: null }));
+    setJourneyStarted(false);
+    setJourneySaved(false);
+    try {
+      const { data } = await base44.functions.invoke('etsLiveTransit', {
+        action: 'journey',
+        from: { name: start.name, lat: start.lat, lng: start.lng },
+        to: { name: target.name, lat: target.lat, lng: target.lng },
+      });
+      const options = data?.options || [];
+      setJourney({
+        options,
+        loading: false,
+        error: options.length ? null : 'No journey found just now. Try a nearby stop or another destination.',
+      });
+      setJourneyIndex(0);
+    } catch (_error) {
+      setJourney({ options: [], loading: false, error: 'The schedule could not be reached. Try again.' });
+    }
+  };
+
+  const chooseDestination = (place) => {
+    setToQuery(place.name);
+    setToSuggestions([]);
+    setEndInput(place.name);
+    setEndCoords([place.lat, place.lng]);
+    planJourneyTo(place);
+  };
+
+  // Only a deliberate pick changes the start, and the choice is kept everywhere.
+  const pickStart = (place) => {
+    setStartSheet(false);
+    saveStart({
+      name: place.name,
+      address: place.address || place.name,
+      lat: place.lat,
+      lng: place.lng,
+    });
+    setJourney({ options: [], loading: false, error: null });
+    setJourneyStarted(false);
+    setJourneySaved(false);
+  };
+
+  const saveCurrentJourney = () => {
+    const option = journey.options[journeyIndex];
+    if (!option || !start) return;
+    saveJourney({
+      from: { name: start.name, address: start.address, lat: start.lat, lng: start.lng },
+      to: endCoords ? { name: endInput, lat: endCoords[0], lng: endCoords[1] } : null,
+      depart_at: option.depart_at,
+      arrive_at: option.arrive_at,
+      total_minutes: option.total_minutes,
+      saved_at: new Date().toISOString(),
+    });
+    setJourneySaved(true);
   };
 
   const pinDistance = useMemo(() => {
@@ -427,6 +571,94 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
           selectedRoute={selectedRoute}
         />
       )}
+
+      <div className="space-y-2 px-3 pt-2">
+        <JourneySearch
+          start={start}
+          onChangeStart={() => setStartSheet(true)}
+          value={toQuery}
+          onChange={setToQuery}
+          suggestions={toSuggestions}
+          searching={toSearching}
+          onPick={chooseDestination}
+          onSubmit={() => planJourneyTo()}
+          loading={journey.loading}
+          disabled={!isEdmonton}
+          note={
+            isEdmonton
+              ? 'Planned from the City of Edmonton schedule, with live bus positions when a bus is reporting.'
+              : 'Journey planning uses the Edmonton schedule. Choose Edmonton above to plan a trip.'
+          }
+        />
+
+        {(journey.loading || journey.error || journey.options.length > 0) && (
+          <section className="rounded-2xl border border-border/60 bg-card p-3">
+            {journey.loading && (
+              <p className="flex items-center gap-2 text-[11px] font-semibold text-muted-foreground">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                Planning your journey…
+              </p>
+            )}
+            {!journey.loading && journey.error && (
+              <p className="text-[11px] leading-snug text-muted-foreground">{journey.error}</p>
+            )}
+            {!journey.loading && journey.options[journeyIndex] && (
+              <>
+                <div className="mb-2 flex items-baseline justify-between gap-2">
+                  <p className="font-heading text-sm font-bold text-foreground">
+                    {journey.options[journeyIndex].total_minutes} min
+                    <span className="ml-1.5 text-[11px] font-semibold text-muted-foreground">
+                      arrive {journey.options[journeyIndex].arrive_at}
+                    </span>
+                  </p>
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    {journey.options[journeyIndex].kind === 'walk'
+                      ? 'Walk'
+                      : journey.options[journeyIndex].kind === 'transfer'
+                        ? '1 transfer'
+                        : 'Direct'}
+                  </p>
+                </div>
+                <JourneyTimeline
+                  option={journey.options[journeyIndex]}
+                  vehicles={live.vehicles}
+                  feedAt={live.fetchedAt}
+                />
+                {journey.options.length > 1 && (
+                  <div className="mt-3 space-y-1 border-t border-border/50 pt-2">
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Also at</p>
+                    {journey.options.map((option, index) =>
+                      index === journeyIndex ? null : (
+                        <button
+                          key={option.sig}
+                          type="button"
+                          onClick={() => {
+                            setJourneyIndex(index);
+                            setJourneyStarted(false);
+                            setJourneySaved(false);
+                          }}
+                          className="flex w-full items-center justify-between gap-2 rounded-lg px-1 py-1 text-left text-[11px] transition-colors hover:bg-muted"
+                        >
+                          <span className="truncate text-muted-foreground">
+                            {option.legs
+                              .filter((leg) => leg.kind === 'board')
+                              .map((leg) => leg.route_short)
+                              .join(' → ') || 'Walk'}
+                          </span>
+                          <span className="flex-shrink-0 font-semibold text-foreground">
+                            {option.arrive_at} · {option.total_minutes} min
+                          </span>
+                        </button>
+                      )
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        )}
+      </div>
+
     <div
       className={cn(
         'flex flex-col overflow-hidden md:flex-row',
@@ -611,6 +843,24 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
         </div>
       </aside>
     </div>
+
+      {journey.options[journeyIndex] && (
+        <JourneyBottomBar
+          option={journey.options[journeyIndex]}
+          started={journeyStarted}
+          saved={journeySaved}
+          onStart={() => setJourneyStarted(true)}
+          onSave={saveCurrentJourney}
+        />
+      )}
+
+      <StartPointSheet
+        open={startSheet}
+        onClose={() => setStartSheet(false)}
+        onPick={pickStart}
+        city={city}
+        province={province}
+      />
     </>
   );
 }

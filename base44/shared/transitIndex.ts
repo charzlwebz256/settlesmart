@@ -31,6 +31,20 @@ let memory = null;
 const round6 = (value) => Math.round(value * 1e6) / 1e6;
 const round4 = (value) => Math.round(value * 1e4) / 1e4;
 
+// GTFS writes times as HH:MM:SS, and a trip that runs past midnight keeps
+// counting (25:10:00), so the value is plain seconds since midnight.
+function clockSeconds(value) {
+  const text = String(value || '').trim();
+  if (!text) return null;
+  const parts = text.split(':');
+  if (parts.length < 2) return null;
+  const hours = Number(parts[0]);
+  const minutes = Number(parts[1]);
+  const seconds = Number(parts[2] || 0);
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes) || !Number.isFinite(seconds)) return null;
+  return hours * 3600 + minutes * 60 + seconds;
+}
+
 function splitCsv(line) {
   const out = [];
   let current = '';
@@ -159,6 +173,12 @@ export async function buildIndex() {
   const tripInfo = new Map();
   // "route|direction" -> the longest stop sequence found for it.
   const routeStops = new Map();
+  // The same key -> the seconds from the first stop to every stop, and the
+  // headsign the pattern runs under, so a journey can be timed and named.
+  const patternTimes = new Map();
+  const patternHeads = new Map();
+  // "route|direction" -> every trip's departure from its first stop.
+  const departures = new Map();
 
   let routeCols = null;
   let tripCols = null;
@@ -166,6 +186,8 @@ export async function buildIndex() {
   let stTrip = -1;
   let stStop = -1;
   let stSeq = -1;
+  let stDep = -1;
+  let stArr = -1;
   let stReady = false;
   let currentTrip = null;
   let sequence = [];
@@ -173,15 +195,32 @@ export async function buildIndex() {
   const flushTrip = () => {
     if (currentTrip && sequence.length > 1) {
       const info = tripInfo.get(currentTrip);
-      if (info) {
+      const first = sequence[0][2];
+      if (info && first !== null) {
         const key = `${info.r}|${info.d}`;
+        // Seconds between the first stop and every stop, so a departure at any
+        // stop and the ride time between two of them both come from the schedule.
+        const offsets = [];
+        let last = 0;
+        sequence.forEach((entry) => {
+          if (entry[2] !== null) last = entry[2] - first;
+          offsets.push(last);
+        });
         const previous = routeStops.get(key);
         if (!previous || sequence.length > previous.length) {
           routeStops.set(
             key,
             sequence.map((entry) => entry[0])
           );
+          patternTimes.set(key, offsets);
+          patternHeads.set(key, heads[info.h] || '');
         }
+        let list = departures.get(key);
+        if (!list) {
+          list = [];
+          departures.set(key, list);
+        }
+        list.push([first, currentTrip]);
       }
     }
     sequence = [];
@@ -258,17 +297,20 @@ export async function buildIndex() {
         stTrip = header.indexOf('trip_id');
         stStop = header.indexOf('stop_id');
         stSeq = header.indexOf('stop_sequence');
+        stDep = header.indexOf('departure_time');
+        stArr = header.indexOf('arrival_time');
         stReady = true;
         return;
       }
-      // Only three unquoted columns are read, so most rows skip the CSV parser.
+      // Only a few unquoted columns are read, so most rows skip the CSV parser.
       const row = line.indexOf('"') === -1 ? line.split(',') : splitCsv(line);
       const trip = row[stTrip];
       if (trip !== currentTrip) {
         flushTrip();
         currentTrip = trip;
       }
-      sequence.push([row[stStop], Number(row[stSeq])]);
+      const clock = clockSeconds(stDep >= 0 ? row[stDep] : null) ?? clockSeconds(stArr >= 0 ? row[stArr] : null);
+      sequence.push([row[stStop], Number(row[stSeq]), clock]);
     }),
   };
 
@@ -293,13 +335,43 @@ export async function buildIndex() {
   // Trip ids are stored once each, with headsign and direction folded into a
   // single number: headsign index * 2 + direction.
   const tripParts = [];
+  const tripOrder = new Map();
   tripInfo.forEach((info, id) => {
+    tripOrder.set(id, tripParts.length);
     tripParts.push(`${id},${info.h * 2 + info.d}`);
   });
 
   const routeSequences = {};
   routeStops.forEach((list, key) => {
     routeSequences[key] = list;
+  });
+
+  const patternDurations = {};
+  patternTimes.forEach((list, key) => {
+    patternDurations[key] = list;
+  });
+
+  // Departures are stored as flat [seconds, trip index] pairs, so each trip id is
+  // written once in the trip table instead of once per departure.
+  const patternDepartures = {};
+  let departureCount = 0;
+  departures.forEach((list, key) => {
+    list.sort((a, b) => a[0] - b[0]);
+    const flat = [];
+    list.forEach(([seconds, trip]) => {
+      const index = tripOrder.get(trip);
+      if (index === undefined) return;
+      flat.push(seconds, index);
+    });
+    if (flat.length) {
+      patternDepartures[key] = flat;
+      departureCount += flat.length / 2;
+    }
+  });
+
+  const patternHeadsigns = {};
+  patternHeads.forEach((name, key) => {
+    patternHeadsigns[key] = name;
   });
 
   let minLat = 90;
@@ -322,6 +394,9 @@ export async function buildIndex() {
     heads,
     trips: tripParts.join(';'),
     routeStops: routeSequences,
+    durations: patternDurations,
+    departures: patternDepartures,
+    patternHeads: patternHeadsigns,
     area,
   };
   const counts = {
@@ -329,8 +404,19 @@ export async function buildIndex() {
     stops: Object.keys(stops).length,
     trips: tripInfo.size,
     patterns: Object.keys(routeSequences).length,
+    departures: departureCount,
   };
   return { index, counts };
+}
+
+// The trip ids in the order they are stored, so a departure can point at one.
+function tripIdsFrom(index) {
+  const text = index?.trips || '';
+  if (!text) return [];
+  return text.split(';').map((entry) => {
+    const comma = entry.indexOf(',');
+    return comma < 1 ? '' : entry.slice(0, comma);
+  });
 }
 
 function buildTripCodes(index) {
@@ -375,6 +461,7 @@ export async function readIndex(base44) {
     counts: meta.counts || null,
     index,
     tripCodes: buildTripCodes(index),
+    tripIds: tripIdsFrom(index),
     at: Date.now(),
   };
   return memory;
