@@ -7,7 +7,28 @@ import { busKey, isDim } from '@/lib/etsLive';
 
 const FALLBACK_CENTER = [53.5461, -113.4938];
 const SAFE_BOTTOM = 'calc(1rem + env(safe-area-inset-bottom))';
-const TILES = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+// Street tiles that need no key and allow browser use. The second source takes
+// over when the first refuses, which is what happens when OpenStreetMap's own
+// servers block an app for tile policy reasons.
+function tileSets() {
+  const dark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+  return [
+    {
+      url: dark
+        ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
+        : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+      subdomains: 'abcd',
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+    },
+    {
+      url: dark
+        ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
+        : 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+      attribution: 'Tiles &copy; Esri',
+    },
+  ];
+}
 
 function dotIcon(color, size = 22) {
   return L.divIcon({
@@ -80,15 +101,39 @@ export default function LeafletMap({
   }, [userPosition?.lat, userPosition?.lng, startCoords?.join(',')]);
 
   // One map for the life of the fallback, on tiles that need no key.
+  const tileRef = useRef({ index: 0, errors: 0, loaded: 0, layer: null });
+
+  // Puts a tile source on the map, and moves to the next source when it refuses.
+  const mountTiles = (map, index) => {
+    const sets = tileSets();
+    const set = sets[index];
+    if (!set) return;
+    if (tileRef.current.layer) map.removeLayer(tileRef.current.layer);
+    tileRef.current = { index, errors: 0, loaded: 0, layer: null };
+
+    const layer = L.tileLayer(set.url, {
+      maxZoom: 19,
+      subdomains: set.subdomains,
+      attribution: set.attribution,
+    }).addTo(map);
+    layer.on('tileload', () => {
+      tileRef.current.loaded += 1;
+      if (tileRef.current.loaded === 1) setTilesBlocked(false);
+    });
+    layer.on('tileerror', () => {
+      tileRef.current.errors += 1;
+      if (tileRef.current.loaded > 0) return;
+      if (tileRef.current.errors < 3) return;
+      if (index + 1 < sets.length) mountTiles(map, index + 1);
+      else setTilesBlocked(true);
+    });
+    tileRef.current.layer = layer;
+  };
+
   useEffect(() => {
     if (!hostRef.current || mapRef.current) return undefined;
     const map = L.map(hostRef.current, { zoomControl: false, preferCanvas: true }).setView(centre, 15);
-    const tiles = L.tileLayer(TILES, {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    }).addTo(map);
-    tiles.on('tileerror', () => setTilesBlocked(true));
-    tiles.on('tileload', () => setTilesBlocked(false));
+    mountTiles(map, 0);
     map.on('click', (event) => handlers.current.onPickDestination?.({ lat: event.latlng.lat, lng: event.latlng.lng }));
     map.on('zoomend', () => handlers.current.onZoomChange?.(map.getZoom()));
     mapRef.current = map;
