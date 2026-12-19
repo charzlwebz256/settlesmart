@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import usePageSeo from '@/hooks/usePageSeo';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import HomeHero from '../components/home/HomeHero';
@@ -18,6 +19,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/lib/AuthContext';
 
 export default function Home() {
+  usePageSeo({ title: 'SettleSmart Canada — Your Settlement Guide', path: '/' });
   const { city, province, isDetecting } = useLocation_();
   const navigate = useNavigate();
   const { requireAuth, user, isAuthenticated } = useAuth();

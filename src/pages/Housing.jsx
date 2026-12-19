@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import usePageSeo from '@/hooks/usePageSeo';
 import { Building2, ClipboardList, LifeBuoy, MapPin, Search } from 'lucide-react';
 import HousingFinder from '@/components/housing/HousingFinder';
 import HousingTracker from '@/components/housing/HousingTracker';
@@ -12,6 +13,11 @@ const TABS = [
 ];
 
 export default function Housing() {
+  usePageSeo({
+    title: 'Housing and rentals — SettleSmart',
+    description: 'Find rentals, know your tenant rights and track every housing application in one place.',
+    path: '/housing',
+  });
   const { city, province } = useLocation_();
   const [tab, setTab] = useState('find');
   const place = [city, province].filter(Boolean).join(', ');

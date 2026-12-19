@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import usePageSeo from '@/hooks/usePageSeo';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import PullToRefreshIndicator from '@/components/ui/PullToRefreshIndicator';
@@ -50,6 +51,11 @@ function SelectField({ label, icon, value, onChange, options, placeholder }) {
 }
 
 export default function Services() {
+  usePageSeo({
+    title: 'Services near you — SettleSmart',
+    description: 'Find free newcomer services in your city: settlement agencies, language classes, legal help and more.',
+    path: '/services',
+  });
   const queryClient = useQueryClient();
   const handleRefresh = useCallback(async () => {
     await queryClient.invalidateQueries({ queryKey: ['savedResources'] });

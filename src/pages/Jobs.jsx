@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import usePageSeo from '@/hooks/usePageSeo';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import PullToRefreshIndicator from '@/components/ui/PullToRefreshIndicator';
 import { base44 } from '@/api/base44Client';
@@ -25,6 +26,11 @@ const SOURCE_TABS = [
 ];
 
 export default function Jobs() {
+  usePageSeo({
+    title: 'Newcomer jobs in Canada — SettleSmart',
+    description: 'Search newcomer-friendly jobs across Canada and keep every application in one place.',
+    path: '/jobs',
+  });
   const { city, province, isDetecting: cityLoading } = useLocation_();
   const { toast } = useToast();
   const [searchQuery, setSearchQuery] = useState('');

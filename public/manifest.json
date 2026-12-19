@@ -1,0 +1,22 @@
+{
+  "name": "SettleSmart",
+  "short_name": "SettleSmart",
+  "description": "SettleSmart is a free settlement companion for newcomers to Canada: trusted services, jobs, housing, healthcare, benefits and AI guidance in one place.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1c7f6e",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

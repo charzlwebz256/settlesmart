@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import usePageSeo from '@/hooks/usePageSeo';
 import {
   Heart, Phone, AlertTriangle, Stethoscope, Pill, ShieldCheck,
   ExternalLink, Brain, Baby, Building2, MapPin,
@@ -48,6 +49,11 @@ const HELP_LINES = [
 ];
 
 export default function Healthcare() {
+  usePageSeo({
+    title: 'Healthcare in Canada — SettleSmart',
+    description: 'How to get a health card, find a family doctor and reach care in your province.',
+    path: '/healthcare',
+  });
   const { province: detectedProvince } = useLocation_();
   const [province, setProvince] = useState(
     PROVINCES.includes(detectedProvince) ? detectedProvince : 'Ontario'

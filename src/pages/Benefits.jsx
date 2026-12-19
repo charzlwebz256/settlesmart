@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import usePageSeo from '@/hooks/usePageSeo';
 import { Wallet, CheckCircle2, ExternalLink, RotateCcw, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -56,6 +57,11 @@ function Field({ label, children }) {
 }
 
 export default function Benefits() {
+  usePageSeo({
+    title: 'Benefits and money — SettleSmart',
+    description: 'The federal and provincial benefits, credits and programs newcomers can apply for.',
+    path: '/benefits',
+  });
   const [answers, setAnswers] = useState(EMPTY);
   const [showResults, setShowResults] = useState(false);
   const set = (key, value) => setAnswers(prev => ({ ...prev, [key]: value }));

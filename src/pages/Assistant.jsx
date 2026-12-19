@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import usePageSeo from '@/hooks/usePageSeo';
 import { base44 } from '@/api/base44Client';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
@@ -29,6 +30,11 @@ const STATUS_LABELS = {
 };
 
 export default function Assistant() {
+  usePageSeo({
+    title: 'Nexa, your AI settlement guide — SettleSmart',
+    description: 'Ask Nexa anything about settling in Canada, in your language, free.',
+    path: '/assistant',
+  });
   const { isAuthenticated, user } = useAuth();
   const { city: detectedCity, province: detectedProvince } = useLocation_();
   const { t, isEnglish } = useLanguage();

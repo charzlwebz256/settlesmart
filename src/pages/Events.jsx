@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import usePageSeo from '@/hooks/usePageSeo';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { isSameDay, parseISO, startOfDay, format } from 'date-fns';
@@ -35,6 +36,11 @@ const CATEGORIES = [
 ];
 
 export default function Events() {
+  usePageSeo({
+    title: 'Free newcomer and community events — SettleSmart',
+    description: 'Orientation sessions, language circles, job fairs and family meetups near you, free to attend.',
+    path: '/events',
+  });
   const queryClient = useQueryClient();
   const [selectedDate, setSelectedDate] = useState(startOfDay(new Date()));
   const [category, setCategory] = useState('all');
