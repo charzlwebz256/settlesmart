@@ -103,14 +103,10 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   const [clock, setClock] = useState(() => Date.now());
   const stopsCenterRef = useRef(null);
   const { city, province } = useLocation_();
-  // The map can be moved to any city in Canada, independent of the rider's GPS.
-  // With no saved city the map opens on Edmonton, whose schedule the journeys use.
-  const [viewProvince, setViewProvince] = useState(city ? province || '' : 'Alberta');
-  const [viewCity, setViewCity] = useState(city || 'Edmonton');
-  const [cityLoading, setCityLoading] = useState(false);
-  // Live Edmonton buses and service alerts, only while Edmonton is the city on
-  // the map: every other city keeps the schedule view and sees no live section.
-  const isEdmonton = viewCity === 'Edmonton';
+  // The map follows the person's own location, and their saved city from the
+  // profile is the fallback. With no city saved it opens on Edmonton, whose
+  // schedule the journeys use.
+  const isEdmonton = (city || 'Edmonton') === 'Edmonton';
   const live = useEtsLiveTransit(isEdmonton);
   const [selectedBusKey, setSelectedBusKey] = useState(null);
   // A route tapped on an alert chip is drawn from the daily schedule index, and
@@ -421,20 +417,6 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     setShowEndSuggestions(false);
     const address = await reverseAddress([lat, lng]);
     setEndInput(address || 'Dropped pin');
-  };
-
-  // Bring any city in Canada onto the map, then plan from wherever the rider is.
-  const showCity = async () => {
-    if (!viewCity) return;
-    setCityLoading(true);
-    try {
-      const label = [viewCity, viewProvince, 'Canada'].filter(Boolean).join(', ');
-      const coords = await geocodeAddress(label);
-      if (!coords) return;
-      setMapFocus({ lat: coords[0], lng: coords[1], zoom: 12, id: Date.now() });
-    } finally {
-      setCityLoading(false);
-    }
   };
 
   // A tapped pin can become the destination straight from the map.
@@ -1019,13 +1001,6 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
             onSelectOption={setSelectedOption}
             onStartNavigation={startNavigation}
             navigating={navigating}
-            viewProvince={viewProvince}
-            viewCity={viewCity}
-            onViewProvince={(value) => { setViewProvince(value); setViewCity(''); }}
-            onViewCity={setViewCity}
-            onShowCity={showCity}
-            cityLoading={cityLoading}
-            viewingCity={selectedPin?.type === 'city' ? selectedPin.name : ''}
           />
 
           <LocationStatusBar

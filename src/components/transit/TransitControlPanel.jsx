@@ -1,13 +1,9 @@
-import { ExternalLink, Loader2, MapPin, Navigation, Route } from 'lucide-react';
+import { ExternalLink, Loader2, Navigation, Route } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { PROVINCES, citiesFor } from '@/data/canadaLocations';
 import MyLocationCard from './MyLocationCard';
 import RouteSummary from './RouteSummary';
 import RouteOptions from './RouteOptions';
-
-const inputClass =
-  'w-full px-3 py-2 rounded-lg border border-border/60 bg-background text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none';
 
 // The left column of the transit map: my location, directions, itinerary and nearby stations.
 export default function TransitControlPanel({
@@ -35,12 +31,6 @@ export default function TransitControlPanel({
   onSelectOption,
   onStartNavigation,
   navigating,
-  viewProvince,
-  viewCity,
-  onViewProvince,
-  onViewCity,
-  onShowCity,
-  cityLoading,
 }) {
   return (
     <div className="space-y-4">
@@ -53,48 +43,6 @@ export default function TransitControlPanel({
           GPS routing · Tap the map to set a destination
         </p>
       </div>
-
-      {/* Any city or province in Canada can be brought onto the map, not just
-          the rider's own position. */}
-      <section className="rounded-2xl border border-border/60 bg-card p-3 space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">City on the map</p>
-        </div>
-        <div className="grid grid-cols-2 gap-1.5">
-          <select
-            value={viewProvince}
-            onChange={(event) => onViewProvince(event.target.value)}
-            aria-label="Province or territory"
-            className={inputClass}
-          >
-            <option value="">All provinces</option>
-            {PROVINCES.map((name) => (
-              <option key={name} value={name}>{name}</option>
-            ))}
-          </select>
-          <select
-            value={viewCity}
-            onChange={(event) => onViewCity(event.target.value)}
-            aria-label="City"
-            className={inputClass}
-          >
-            <option value="">Choose a city</option>
-            {citiesFor(viewProvince).map((name) => (
-              <option key={name} value={name}>{name}</option>
-            ))}
-          </select>
-        </div>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={onShowCity}
-          disabled={!viewCity || cityLoading}
-          className="w-full rounded-lg gap-1.5"
-        >
-          {cityLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <MapPin className="w-3.5 h-3.5" />}
-          {cityLoading ? 'Finding the city…' : 'Show this city on the map'}
-        </Button>
-      </section>
 
       <MyLocationCard
         address={myAddress}
