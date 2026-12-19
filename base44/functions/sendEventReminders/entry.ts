@@ -1,69 +1,139 @@
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.31';
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.63';
 
-Deno.serve(async (req) => {
+// A saved event is reminded once, when it starts within the next 24 hours.
+const WINDOW_MS = 24 * 60 * 60 * 1000;
+const MAX_SENDS = 100;
+
+function startOf(dateStr, timeStr) {
+  if (!dateStr) return null;
+  const day = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(dateStr));
+  if (!day) return null;
+  let hours = 9;
+  let minutes = 0;
+  const time = /(\d{1,2}):(\d{2})\s*([ap]m)?/i.exec(String(timeStr || ''));
+  if (time) {
+    hours = Number(time[1]);
+    minutes = Number(time[2]);
+    const suffix = (time[3] || '').toLowerCase();
+    if (suffix === 'pm' && hours < 12) hours += 12;
+    if (suffix === 'am' && hours === 12) hours = 0;
+  }
+  return new Date(Date.UTC(Number(day[1]), Number(day[2]) - 1, Number(day[3]), hours, minutes));
+}
+
+function googleCalendarUrl(saved) {
+  const start = startOf(saved.event_date, saved.event_time);
+  if (!start) return '';
+  const end = new Date(start.getTime() + 60 * 60 * 1000);
+  const stamp = (date) => date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+  const params = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: saved.event_title || 'Community event',
+    dates: `${stamp(start)}/${stamp(end)}`,
+    details: 'Saved in SettleSmart',
+    location: saved.location || '',
+  });
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
+function prettyDate(dateStr) {
+  const start = startOf(dateStr, '');
+  if (!start) return dateStr || '';
+  return start.toLocaleDateString('en-CA', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+// Daily: emails each person a reminder for a saved event starting in the next
+// 24 hours. Never twice for the same save, never for a past event, never to
+// someone who has removed the save.
+export default async function (req) {
   try {
     const base44 = createClientFromRequest(req);
-    // Admin-only: this runs as a scheduled task and emails users directly.
+    // Admin-only: this runs as a scheduled task and emails people directly.
     const user = await base44.auth.me();
     if (!user || user.role !== 'admin') {
       return Response.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
-    // Tomorrow's date in the app's primary timezone (America/Edmonton).
-    // Compute today's Y/M/D in Edmonton, then add one calendar day — robust
-    // regardless of the server's UTC offset.
-    const parts = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'America/Edmonton',
-      year: 'numeric', month: '2-digit', day: '2-digit',
-    }).formatToParts(new Date());
-    const y = Number(parts.find(p => p.type === 'year').value);
-    const m = Number(parts.find(p => p.type === 'month').value);
-    const d = Number(parts.find(p => p.type === 'day').value);
-    const tomorrowStr = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+    const appUrl = req.headers.get('X-Base44-App-Url') || 'https://mysettlesmart.com';
+    const now = Date.now();
+    const savedResult = await base44.asServiceRole.entities.SavedEvent.filter({ notify: true });
+    const savedEvents = Array.isArray(savedResult) ? savedResult : savedResult?.items || [];
 
-    // All saved events with reminders enabled
-    const saved = await base44.asServiceRole.entities.SavedEvent.filter({ notify: true });
+    const due = savedEvents
+      .filter((saved) => saved.event_id && !saved.reminder_sent_at && saved.created_by_id)
+      .filter((saved) => {
+        const start = startOf(saved.event_date, saved.event_time);
+        if (!start) return false;
+        const delta = start.getTime() - now;
+        // Not yet started, and within the next 24 hours.
+        return delta >= 0 && delta <= WINDOW_MS;
+      })
+      .slice(0, MAX_SENDS);
+
+    if (due.length === 0) {
+      return Response.json({ status: 'success', sent: 0, skipped: 'nothing due' });
+    }
+
+    const userIds = [...new Set(due.map((saved) => saved.created_by_id))];
+    const peopleResult = await base44.asServiceRole.entities.User.filter({ id: { $in: userIds } });
+    const people = Array.isArray(peopleResult) ? peopleResult : peopleResult?.items || [];
+    const byId = new Map(people.map((person) => [person.id, person]));
+
     const sent = [];
     const failed = [];
 
-    for (const s of saved) {
-      if (!s.event_id) continue;
-      let event;
-      try { event = await base44.asServiceRole.entities.Event.get(s.event_id); } catch { continue; }
-      if (!event || event.date !== tomorrowStr) continue;
-
-      let eventUser;
-      try { eventUser = await base44.asServiceRole.entities.User.get(s.created_by_id); } catch { continue; }
-      if (!eventUser || !eventUser.email) continue;
+    for (const saved of due) {
+      const person = byId.get(saved.created_by_id);
+      if (!person?.email) continue;
 
       const lines = [
-        `Hi ${eventUser.full_name || 'there'},`,
+        `Hi ${person.full_name || 'there'},`,
         '',
-        'This is a reminder for your saved event tomorrow:',
+        'This is your reminder for an event you saved in SettleSmart:',
         '',
-        `📌 ${event.title}`,
+        `📌 ${saved.event_title || 'Community event'}`,
+        `📅 ${prettyDate(saved.event_date)}`,
       ];
-      if (event.time) lines.push(`🕒 ${event.time}${event.end_time ? ' – ' + event.end_time : ''}`);
-      if (event.location) lines.push(`📍 ${event.location}`);
-      if (event.is_online && event.online_link) lines.push(`🔗 ${event.online_link}`);
-      if (event.registration_url) lines.push(`Register: ${event.registration_url}`);
-      if (event.organizer) lines.push(`Organizer: ${event.organizer}`);
-      lines.push('', 'View more in the SettleSmart app → Community Events.', '', '— The SettleSmart Team');
+      if (saved.event_time) lines.push(`🕒 ${saved.event_time}`);
+      if (saved.location) lines.push(`📍 ${saved.location}`);
+
+      const calendarUrl = googleCalendarUrl(saved);
+      if (calendarUrl) lines.push('', `Add it to Google Calendar: ${calendarUrl}`);
+
+      lines.push(
+        '',
+        `Stop these reminders for this event: ${appUrl}/reminders/stop?id=${saved.id}`,
+        '',
+        `See all events: ${appUrl}/events`,
+        '',
+        '— The SettleSmart Team'
+      );
 
       try {
         await base44.asServiceRole.integrations.Core.SendEmail({
-          to: eventUser.email,
-          subject: `Reminder: ${event.title} — tomorrow`,
+          to: person.email,
+          subject: `Tomorrow: ${saved.event_title || 'your saved event'}`,
           body: lines.join('\n'),
+          category: 'transactional',
         });
-        sent.push(eventUser.email);
+        // Recorded only after the send, so a failure is retried tomorrow.
+        await base44.asServiceRole.entities.SavedEvent.update(saved.id, {
+          reminder_sent_at: new Date().toISOString(),
+        });
+        sent.push(person.email);
       } catch (err) {
-        failed.push({ email: eventUser.email, error: err.message });
+        failed.push({ email: person.email, error: err.message });
       }
     }
 
-    return Response.json({ status: 'success', tomorrow: tomorrowStr, sent: sent.length, failed });
+    return Response.json({ status: 'success', sent: sent.length, failed });
   } catch (error) {
     return Response.json({ error: error.message }, { status: 500 });
   }
-});
+}

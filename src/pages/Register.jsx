@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Mail, Lock, Loader2, AlertCircle, ArrowLeft } from 'lucide-react';
+import { useLanguage } from '@/lib/i18n/LanguageProvider';
 
 export default function Register() {
   // Carried through register → OTP → redirect, so the MCP OAuth consent round-trip completes
@@ -22,6 +23,7 @@ export default function Register() {
   const [loading, setLoading] = useState(false);
   const [stage, setStage] = useState('details'); // details | otp
   const [resendCooldown, setResendCooldown] = useState(0);
+  const { t } = useLanguage();
 
   const handleDetails = async (e) => {
     e.preventDefault();
@@ -103,9 +105,11 @@ export default function Register() {
           <div className="w-12 h-12 rounded-2xl bg-primary mx-auto flex items-center justify-center mb-3">
             <span className="text-primary-foreground font-bold text-lg">S</span>
           </div>
-          <h1 className="font-heading font-bold text-2xl">{stage === 'otp' ? 'Verify your email' : 'Create your account'}</h1>
-          <p className="text-muted-foreground text-sm mt-1">
-            {stage === 'otp' ? `We sent a code to ${email}` : 'Join SettleSmart to start your journey in Canada'}
+          <h1 className="font-heading font-bold text-2xl">
+            {stage === 'otp' ? t('auth.verifyTitle') : t('auth.registerTitle')}
+          </h1>
+          <p className="text-muted-foreground text-sm mt-1 break-words">
+            {stage === 'otp' ? `${t('auth.verifySent')} ${email}` : t('auth.registerSubtitle')}
           </p>
         </div>
 
@@ -126,58 +130,58 @@ export default function Register() {
                   <path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.18a11 11 0 0 0 0 9.88l3.66-2.84z"/>
                   <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.06l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38z"/>
                 </svg>
-                Continue with Google
+                {t('auth.google')}
               </Button>
               <div className="relative my-4">
                 <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-border" /></div>
-                <div className="relative flex justify-center text-xs"><span className="bg-card px-2 text-muted-foreground">or</span></div>
+                <div className="relative flex justify-center text-xs"><span className="bg-card px-2 text-muted-foreground">{t('auth.or')}</span></div>
               </div>
               <form onSubmit={handleDetails} className="space-y-4">
                 <div>
-                  <Label htmlFor="email">Email</Label>
+                  <Label htmlFor="email">{t('auth.email')}</Label>
                   <div className="relative mt-1">
                     <Mail className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                     <Input id="email" type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" className="pl-9" disabled={loading} />
                   </div>
                 </div>
                 <div>
-                  <Label htmlFor="password">Password</Label>
+                  <Label htmlFor="password">{t('auth.password')}</Label>
                   <div className="relative mt-1">
                     <Lock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                     <Input id="password" type="password" required value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 8 characters" className="pl-9" disabled={loading} />
                   </div>
                 </div>
                 <div>
-                  <Label htmlFor="confirm">Confirm password</Label>
+                  <Label htmlFor="confirm">{t('auth.confirm')}</Label>
                   <div className="relative mt-1">
                     <Lock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                     <Input id="confirm" type="password" required value={confirm} onChange={e => setConfirm(e.target.value)} placeholder="Re-enter password" className="pl-9" disabled={loading} />
                   </div>
                 </div>
                 <Button type="submit" className="w-full" disabled={loading}>
-                  {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Create Account'}
+                  {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : t('auth.registerButton')}
                 </Button>
               </form>
               <p className="text-center text-sm mt-4 text-muted-foreground">
-                Already have an account?{' '}
-                <Link to="/login" className="text-primary hover:underline">Sign in</Link>
+                {t('auth.haveAccount')}{' '}
+                <Link to="/login" className="text-primary hover:underline">{t('auth.signIn')}</Link>
               </p>
             </>
           ) : (
             <form onSubmit={handleOtp} className="space-y-4">
               <div>
-                <Label htmlFor="otp">Verification code</Label>
+                <Label htmlFor="otp">{t('auth.otp')}</Label>
                 <Input id="otp" type="text" required value={otp} onChange={e => setOtp(e.target.value)} placeholder="Enter 6-digit code" className="text-center tracking-widest text-lg" disabled={loading} />
               </div>
               <Button type="submit" className="w-full" disabled={loading}>
-                {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Verify & Continue'}
+                {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : t('auth.verify')}
               </Button>
               <div className="flex items-center justify-between text-sm">
                 <button type="button" onClick={() => setStage('details')} className="text-muted-foreground hover:underline flex items-center gap-1">
-                  <ArrowLeft className="w-3.5 h-3.5" /> Back
+                  <ArrowLeft className="w-3.5 h-3.5" /> {t('auth.back')}
                 </button>
                 <button type="button" onClick={handleResend} disabled={resendCooldown > 0} className="text-primary hover:underline disabled:opacity-50">
-                  {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend code'}
+                  {resendCooldown > 0 ? `${t('auth.resendIn')} ${resendCooldown}s` : t('auth.resend')}
                 </button>
               </div>
             </form>

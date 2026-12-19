@@ -9,11 +9,33 @@
     "notify": {
       "type": "boolean",
       "default": true,
-      "description": "Whether to show reminder notifications"
+      "description": "Whether to send the 24-hour reminder email"
     },
     "notes": {
       "type": "string",
       "description": "Personal notes about this event"
+    },
+    "event_title": {
+      "type": "string",
+      "description": "Event title at the time it was saved"
+    },
+    "event_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Event date (YYYY-MM-DD) at the time it was saved"
+    },
+    "event_time": {
+      "type": "string",
+      "description": "Event start time, e.g. 10:00 AM"
+    },
+    "location": {
+      "type": "string",
+      "description": "Venue, address or Online at the time it was saved"
+    },
+    "reminder_sent_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the 24-hour reminder email was sent, so it is never sent twice"
     }
   },
   "required": [

@@ -11,6 +11,7 @@ import { useSpeech } from '@/hooks/useSpeech';
 import { loadConversations, saveConversation, deleteConversation, newConversation } from '@/lib/nexaHistory';
 import { NEXA_PORTRAIT } from '@/data/nexaPortrait';
 import { cn } from '@/lib/utils';
+import { useLanguage } from '@/lib/i18n/LanguageProvider';
 
 const PAGE_LABELS = {
   '/': 'Home',
@@ -70,6 +71,7 @@ export default function NexaChatPanel({
   onMessagesChange,
 }) {
   const { pathname } = useLocation();
+  const { t, language } = useLanguage();
   const [conversations, setConversations] = useState(() => loadConversations());
   const [active, setActive] = useState(() => loadConversations()[0] || newConversation());
   const [input, setInput] = useState('');
@@ -125,6 +127,7 @@ export default function NexaChatPanel({
         province: profile?.province || guest?.province,
         pageContext,
         document: outgoing ? { file_uri: outgoing.file_uri, name: outgoing.name } : null,
+        language: language.label,
         mode: 'full',
       });
       const answer = res?.data?.answer;
@@ -133,7 +136,7 @@ export default function NexaChatPanel({
       setActive((prev) => ({ ...prev, messages: [...prev.messages, { role: 'assistant', content: answer }] }));
       if (speakReplies) speak(answer);
     } catch (_err) {
-      setError('Nexa could not answer just now. Check your connection and try again.');
+      setError(t('nexa.error'));
     } finally {
       setSending(false);
     }
@@ -268,8 +271,7 @@ export default function NexaChatPanel({
               <img src={NEXA_PORTRAIT} alt="Nexa" className="h-8 w-8 flex-shrink-0 rounded-full object-cover" />
               <div className="rounded-2xl rounded-tl-sm bg-secondary px-3 py-2">
                 <p className="text-sm leading-relaxed text-secondary-foreground">
-                  Hi, I am Nexa, your guide to life in Canada. Ask me about immigration, documents, housing, health,
-                  school, work, money or benefits. You can also attach a letter or form and I will explain it.
+                  {t('nexa.greeting')}
                 </p>
               </div>
             </div>

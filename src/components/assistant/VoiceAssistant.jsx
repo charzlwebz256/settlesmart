@@ -4,6 +4,7 @@ import { Loader2, Mic } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import { cn } from '@/lib/utils';
 import { playNexaVoice, stopNexaVoice } from '@/lib/nexaVoice';
+import { useLanguage } from '@/lib/i18n/LanguageProvider';
 
 const NAVIGATION_MAP = {
   'job search': '/jobs',
@@ -32,6 +33,7 @@ const NAVIGATION_MAP = {
 
 export default function VoiceAssistant() {
   const navigate = useNavigate();
+  const { language } = useLanguage();
   const [isListening, setIsListening] = useState(false);
   const [loading, setLoading] = useState(false);
   const [transcript, setTranscript] = useState('');
@@ -124,6 +126,7 @@ export default function VoiceAssistant() {
       const { data } = await base44.functions.invoke('nexaChat', {
         message: question,
         siteContext: context,
+        language: language.label,
         mode: 'voice',
       });
 

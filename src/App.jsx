@@ -64,6 +64,8 @@ import OAuthConsent from './pages/OAuthConsent';
 import Unsubscribe from './pages/Unsubscribe';
 import ProtectedSignInPrompt from '@/components/ProtectedSignInPrompt';
 import LoadingScreen from '@/components/LoadingScreen';
+import RemindersStop from './pages/RemindersStop';
+import { LanguageProvider } from '@/lib/i18n/LanguageProvider';
 
 const AuthenticatedApp = () => {
   const { isLoadingAuth, isLoadingPublicSettings, authError } = useAuth();
@@ -100,6 +102,8 @@ const AuthenticatedApp = () => {
       <Route path="/oauth/consent" element={<OAuthConsent />} />
       {/* Email unsubscribe link target: public, signed out, outside the app nav */}
       <Route path="/unsubscribe" element={<Unsubscribe />} />
+      {/* One-click stop link from an event reminder email: public, no nav */}
+      <Route path="/reminders/stop" element={<RemindersStop />} />
       <Route element={<AppLayout />}>
         {/* Publicly browseable without sign-in */}
         <Route path="/" element={<Home />} />
@@ -178,12 +182,14 @@ function App() {
     <ErrorBoundary>
       <AuthProvider>
         <QueryClientProvider client={queryClientInstance}>
-          <LocationProvider>
-            <Router>
-              <AuthenticatedApp />
-            </Router>
-            <Toaster />
-          </LocationProvider>
+          <LanguageProvider>
+            <LocationProvider>
+              <Router>
+                <AuthenticatedApp />
+              </Router>
+              <Toaster />
+            </LocationProvider>
+          </LanguageProvider>
         </QueryClientProvider>
       </AuthProvider>
     </ErrorBoundary>

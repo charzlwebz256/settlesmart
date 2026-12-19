@@ -20,6 +20,7 @@ import WeatherWidget from '@/components/news/WeatherWidget';
 import DailySettlementTip from '@/components/dashboard/DailySettlementTip';
 import ServiceRecommendations from '@/components/dashboard/ServiceRecommendations';
 import MyScholarships from '@/components/dashboard/MyScholarships';
+import SettlementRoadmap from '@/components/dashboard/SettlementRoadmap';
 
 const interestConfig = {
   education: { icon: BookOpen, color: 'text-blue-600 bg-blue-500/10', label: 'Education & Language' },
@@ -112,10 +113,6 @@ export default function Dashboard() {
     return null;
   }
 
-  const completedChecklist = checklist.filter(c => c.is_completed).length;
-  const totalChecklist = checklist.length;
-  const checklistProgress = totalChecklist > 0 ? (completedChecklist / totalChecklist) * 100 : 0;
-
   return (
     <div ref={containerRef} {...touchHandlers} className="max-w-7xl mx-auto px-4 py-6 pb-24 md:pb-8">
       <PullToRefreshIndicator pullDistance={pullDistance} isRefreshing={isRefreshing} />
@@ -136,44 +133,8 @@ export default function Dashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Main column */}
         <div className="lg:col-span-2 space-y-6">
-          {/* Checklist Progress */}
-          <div className="bg-card rounded-2xl border border-border/50 p-6">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h2 className="font-heading font-bold text-lg">Settlement Checklist</h2>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  {completedChecklist}/{totalChecklist} steps completed
-                </p>
-              </div>
-              <Link to="/checklist">
-                <Button variant="outline" size="sm" className="rounded-lg text-xs gap-1">
-                  View All <ArrowRight className="w-3 h-3" />
-                </Button>
-              </Link>
-            </div>
-            <Progress value={checklistProgress} className="h-2 mb-4" />
-            <div className="space-y-2">
-              {checklist.slice(0, 3).map(item => (
-                <div key={item.id} className="flex items-center gap-3 p-3 rounded-xl bg-muted/50">
-                  <CheckCircle2 className={`w-5 h-5 flex-shrink-0 ${item.is_completed ? 'text-primary' : 'text-muted-foreground/30'}`} />
-                  <span className={`text-sm ${item.is_completed ? 'line-through text-muted-foreground' : 'font-medium'}`}>
-                    {item.title}
-                  </span>
-                </div>
-              ))}
-              {totalChecklist === 0 && (
-                <div className="text-center py-6">
-                  <p className="text-sm text-muted-foreground">Start your checklist to track your progress</p>
-                  <Link to="/checklist">
-                    <Button size="sm" className="mt-3 rounded-lg gap-1">
-                      <Sparkles className="w-3.5 h-3.5" />
-                      Generate My Checklist
-                    </Button>
-                  </Link>
-                </div>
-              )}
-            </div>
-          </div>
+          {/* Settlement roadmap: progress, next three steps, link into the checklist */}
+          <SettlementRoadmap items={checklist} />
 
           {/* Service Recommendations */}
           <ServiceRecommendations profile={profile} />

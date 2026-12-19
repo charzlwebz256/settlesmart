@@ -2,12 +2,14 @@ import { Link } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { cn } from '@/lib/utils';
 import NavSheet from '@/components/layout/NavSheet';
-import { NAV_BAR, visibleGroups } from '@/lib/navigationConfig';
+import { NAV_BAR, visibleGroups, navText } from '@/lib/navigationConfig';
+import { useLanguage } from '@/lib/i18n/LanguageProvider';
 
 // Mobile bar: the same four buttons as the desktop header, read from the shared
 // navigation config. Home, Explore and Nexa go straight to their pages; More
 // opens a bottom sheet with the full list.
 export default function MobileBottomNav({ activeTab, location, user }) {
+  const { t } = useLanguage();
   const [openSheet, setOpenSheet] = useState(null);
 
   // Any route change closes the sheet.
@@ -22,7 +24,7 @@ export default function MobileBottomNav({ activeTab, location, user }) {
     <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 safe-area-bottom select-none">
       <NavSheet
         open={!!sheetTab}
-        title={sheetTab?.label || 'More'}
+        title={sheetTab ? navText(t, sheetTab) : t('nav.more')}
         groups={sheetGroups}
         pathname={location.pathname}
         onClose={() => setOpenSheet(null)}
@@ -40,7 +42,7 @@ export default function MobileBottomNav({ activeTab, location, user }) {
             const content = (
               <>
                 <item.icon className={cn("w-5 h-5", (isActive || isOpen) && "stroke-[2.5]")} />
-                <span className="text-[11px] leading-none">{item.label}</span>
+                <span className="text-[11px] leading-none">{navText(t, item)}</span>
               </>
             );
 
@@ -49,7 +51,7 @@ export default function MobileBottomNav({ activeTab, location, user }) {
                 <button
                   key={item.path}
                   onClick={() => setOpenSheet(prev => (prev === item.path ? null : item.path))}
-                  aria-label={item.label}
+                  aria-label={navText(t, item)}
                   aria-haspopup="dialog"
                   aria-expanded={isOpen}
                   className={tabClass}
@@ -63,7 +65,7 @@ export default function MobileBottomNav({ activeTab, location, user }) {
               <Link
                 key={item.path}
                 to={item.path}
-                aria-label={item.label}
+                aria-label={navText(t, item)}
                 aria-current={isActive ? 'page' : undefined}
                 className={tabClass}
               >

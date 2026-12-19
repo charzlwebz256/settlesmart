@@ -34,7 +34,7 @@ const HIGHLIGHTS = [
 
 export default function MeetTheDeveloper() {
   return (
-    <div className="max-w-4xl mx-auto px-4 py-10 pb-12">
+    <div className="max-w-4xl mx-auto px-4 py-8 pb-12 sm:py-10">
       <motion.div
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
@@ -46,7 +46,7 @@ export default function MeetTheDeveloper() {
             <Heart className="w-3.5 h-3.5" />
             Meet the Creator
           </div>
-          <h1 className="font-heading font-bold text-3xl md:text-4xl text-foreground leading-tight">
+          <h1 className="font-heading font-bold text-2xl leading-tight text-foreground break-words sm:text-3xl md:text-4xl">
             Meet the Developer
           </h1>
         </div>
@@ -67,12 +67,12 @@ export default function MeetTheDeveloper() {
 
             {/* Info */}
             <div className="flex-1 text-center md:text-left">
-              <h2 className="font-heading font-bold text-2xl md:text-3xl text-foreground mb-1">
+              <h2 className="mb-1 font-heading font-bold text-xl text-foreground break-words sm:text-2xl md:text-3xl">
                 Lwebuga Charles
               </h2>
-              <div className="flex items-center justify-center md:justify-start gap-1.5 text-muted-foreground text-sm mb-3">
-                <MapPin className="w-4 h-4 text-primary" />
-                <span>Originally from Uganda · Based in Edmonton, Canada</span>
+              <div className="mb-3 flex flex-wrap items-center justify-center gap-1.5 text-muted-foreground text-xs sm:text-sm md:justify-start">
+                <MapPin className="w-4 h-4 flex-shrink-0 text-primary" />
+                <span className="break-words">Originally from Uganda · Based in Edmonton, Canada</span>
               </div>
 
               {/* Skills */}
@@ -106,7 +106,7 @@ export default function MeetTheDeveloper() {
 
         {/* Biography */}
         <div className="bg-card border border-border/50 rounded-2xl p-6 md:p-8 mb-8 space-y-4">
-          <h3 className="font-heading font-bold text-xl text-foreground mb-4">Biography</h3>
+          <h3 className="mb-4 font-heading font-bold text-lg text-foreground sm:text-xl">Biography</h3>
 
           <p className="text-muted-foreground leading-relaxed text-sm md:text-base">
             Lwebuga Charles is a web designer, web developer, graphic designer, and video editor originally from Uganda, 
@@ -150,7 +150,7 @@ export default function MeetTheDeveloper() {
 
         {/* Highlights */}
         <div className="mb-8">
-          <h3 className="font-heading font-bold text-xl text-foreground mb-4">Key Contributions & Projects</h3>
+          <h3 className="mb-4 font-heading font-bold text-lg text-foreground sm:text-xl">Key Contributions & Projects</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {HIGHLIGHTS.map(h => (
               <div key={h.title} className={`rounded-2xl border p-5 ${h.color}`}>

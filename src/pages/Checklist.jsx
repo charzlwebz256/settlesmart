@@ -15,6 +15,7 @@ import ExportRoadmapPDF from '@/components/checklist/ExportRoadmapPDF';
 import ChecklistTaskModal from '@/components/checklist/ChecklistTaskModal';
 import { buildChecklist } from '@/data/checklistTemplate';
 import { safeHref } from '@/lib/safeUrl';
+import { useLanguage } from '@/lib/i18n/LanguageProvider';
 
 const dayRangeLabels = {
   week1: 'Week 1: First Steps',
@@ -51,6 +52,7 @@ export default function Checklist() {
   const { containerRef, pullDistance, isRefreshing, touchHandlers } = usePullToRefresh({ onRefresh: handleRefresh });
 
   const { requireAuth } = useAuth();
+  const { t } = useLanguage();
 
   const { data: profile } = useQuery({
     queryKey: ['myProfile'],
@@ -178,11 +180,8 @@ export default function Checklist() {
       <PullToRefreshIndicator pullDistance={pullDistance} isRefreshing={isRefreshing} />
       <div className="mb-8 flex items-start justify-between flex-wrap gap-3">
         <div>
-          <h1 className="font-heading font-bold text-2xl md:text-3xl mb-2">Your first 90 days, one step at a time 🍁</h1>
-          <p className="text-muted-foreground text-sm">
-            Built around your province, status and arrival date, so you always know the next thing to do: SIN,
-            health card, bank account, housing, school.
-          </p>
+          <h1 className="font-heading font-bold text-2xl md:text-3xl mb-2">{t('checklist.title')} 🍁</h1>
+          <p className="text-muted-foreground text-sm">{t('checklist.subtitle')}</p>
         </div>
         {checklist.length > 0 && (
           <div className="flex items-center gap-2">
@@ -193,7 +192,7 @@ export default function Checklist() {
               className="rounded-xl gap-2"
             >
               <Plus className="w-4 h-4" />
-              Add Task
+              {t('checklist.addTask')}
             </Button>
             <ExportRoadmapPDF checklist={checklist} profile={profile} />
           </div>
@@ -205,10 +204,8 @@ export default function Checklist() {
           <div className="w-20 h-20 rounded-2xl bg-primary/10 flex items-center justify-center mx-auto mb-6">
             <Sparkles className="w-10 h-10 text-primary" />
           </div>
-          <h2 className="font-heading font-bold text-xl mb-3">Generate Your Personal Checklist</h2>
-          <p className="text-muted-foreground text-sm max-w-md mx-auto mb-8">
-            Our AI will create a customized 90-day settlement checklist based on your profile, location, and goals.
-          </p>
+          <h2 className="font-heading font-bold text-xl mb-3">{t('checklist.generateTitle')}</h2>
+          <p className="text-muted-foreground text-sm max-w-md mx-auto mb-8">{t('checklist.generateBody')}</p>
           <Button
             onClick={generateChecklist}
             disabled={generating}
@@ -218,12 +215,12 @@ export default function Checklist() {
             {generating ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                Generating your checklist...
+                {t('checklist.generating')}
               </>
             ) : (
               <>
                 <Sparkles className="w-4 h-4" />
-                Generate My Checklist
+                {t('checklist.generate')}
               </>
             )}
           </Button>
@@ -233,8 +230,10 @@ export default function Checklist() {
           {/* Progress */}
           <div className="bg-card rounded-2xl border border-border/50 p-6 mb-6">
             <div className="flex items-center justify-between mb-3">
-              <span className="font-heading font-bold text-base">Overall Progress</span>
-              <span className="text-sm font-semibold text-primary">{completed}/{total} done</span>
+              <span className="font-heading font-bold text-base">{t('checklist.progress')}</span>
+              <span className="text-sm font-semibold text-primary">
+                {completed}/{total} {t('checklist.done')}
+              </span>
             </div>
             <Progress value={progress} className="h-3" />
           </div>
@@ -254,7 +253,7 @@ export default function Checklist() {
                     className="w-full flex items-center justify-between p-5 text-left"
                   >
                     <div>
-                      <h3 className="font-heading font-bold text-sm">{dayRangeLabels[period]}</h3>
+                      <h3 className="font-heading font-bold text-sm">{t(`checklist.${period}`)}</h3>
                       <p className="text-xs text-muted-foreground mt-0.5">
                         {periodCompleted}/{items.length} completed
                       </p>
@@ -323,7 +322,7 @@ export default function Checklist() {
                               </Badge>
                               {safeHref(item.link) && (
                                 <a href={safeHref(item.link)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[10px] text-primary hover:underline">
-                                  <ExternalLink className="w-3 h-3" /> Resource
+                                  <ExternalLink className="w-3 h-3" /> {t('checklist.resource')}
                                 </a>
                               )}
                               <div className="flex items-center gap-1 ml-auto sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
@@ -351,7 +350,7 @@ export default function Checklist() {
                         className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-dashed border-border text-xs text-muted-foreground hover:text-primary hover:border-primary/40 transition-colors"
                       >
                         <Plus className="w-3.5 h-3.5" />
-                        Add task to this section
+                        {t('checklist.addToSection')}
                       </button>
                     </div>
                   )}

@@ -1,10 +1,14 @@
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
+import { useLanguage } from '@/lib/i18n/LanguageProvider';
+import LanguageSwitcher from '@/components/i18n/LanguageSwitcher';
+import { navHeading, navText } from '@/lib/navigationConfig';
 
 // Desktop dropdown panel: one column per group, headings identical to the
 // mobile sheet because both read the same config.
 export default function NavDropdown({ title, groups, pathname, onClose }) {
+  const { t } = useLanguage();
   return (
     <motion.div
       initial={{ opacity: 0, y: -4, x: '-50%' }}
@@ -20,7 +24,7 @@ export default function NavDropdown({ title, groups, pathname, onClose }) {
         {groups.map(group => (
           <div key={group.heading} className="min-w-[10rem] max-w-[13rem]">
             <p className="mb-1 px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              {group.heading}
+              {navHeading(t, group)}
             </p>
             <div className="space-y-0.5">
               {group.items.map(item => {
@@ -37,13 +41,18 @@ export default function NavDropdown({ title, groups, pathname, onClose }) {
                     )}
                   >
                     <item.icon className="h-4 w-4 shrink-0 text-primary/60" />
-                    <span>{item.label}</span>
+                    <span>{navText(t, item)}</span>
                   </Link>
                 );
               })}
             </div>
           </div>
         ))}
+      </div>
+
+      {/* The language door lives with the navigation list, on every device. */}
+      <div className="mt-3 border-t border-border/40 px-2 pt-3">
+        <LanguageSwitcher />
       </div>
     </motion.div>
   );

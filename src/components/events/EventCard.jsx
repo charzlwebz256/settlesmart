@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { format, parseISO } from 'date-fns';
 import EventCalendarActions from '@/components/events/EventCalendarActions';
 import EventDetailDialog from '@/components/events/EventDetailDialog';
+import { useLanguage } from '@/lib/i18n/LanguageProvider';
 
 const categoryConfig = {
   workshop: { color: 'bg-blue-500/10 text-blue-600', label: 'Workshop' },
@@ -20,6 +21,7 @@ const categoryConfig = {
 };
 
 export default function EventCard({ event, saved, onSave, onSetReminder }) {
+  const { t } = useLanguage();
   const config = categoryConfig[event.category] || categoryConfig.community;
   const [detailOpen, setDetailOpen] = useState(false);
 
@@ -112,6 +114,15 @@ export default function EventCard({ event, saved, onSave, onSetReminder }) {
             </Button>
           </a>
         )}
+        <Button
+          size="sm"
+          variant={saved ? 'secondary' : 'outline'}
+          onClick={() => onSave(event)}
+          className={cn("rounded-xl text-xs gap-1.5 h-8", event.registration_url ? "" : "flex-1")}
+        >
+          {saved ? <BookmarkCheck className="w-3.5 h-3.5 text-primary" /> : <Bookmark className="w-3.5 h-3.5" />}
+          {saved ? t('events.saved') : t('events.save')}
+        </Button>
         {!saved && (
           <Button
             size="sm"
@@ -120,14 +131,20 @@ export default function EventCard({ event, saved, onSave, onSetReminder }) {
             className={cn("rounded-xl text-xs gap-1.5 h-8", event.registration_url ? "" : "flex-1")}
           >
             <Bell className="w-3.5 h-3.5" />
-            Set Reminder
+            {t('events.setReminder')}
           </Button>
         )}
       </div>
 
       <EventCalendarActions event={event} />
 
-      <EventDetailDialog event={event} open={detailOpen} onOpenChange={setDetailOpen} />
+      <EventDetailDialog
+        event={event}
+        open={detailOpen}
+        onOpenChange={setDetailOpen}
+        saved={saved}
+        onSave={onSave}
+      />
     </div>
   );
 }

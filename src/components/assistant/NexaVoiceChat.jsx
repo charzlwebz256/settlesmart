@@ -8,6 +8,7 @@ import { pauseNexaVoice, playNexaVoice, resumeNexaVoice, stopNexaVoice } from '@
 import { MIC_DENIED_MESSAGE, MIC_FAILED_MESSAGE, requestMicrophone } from '@/lib/micPermission';
 import { HeartbeatDot } from '@/components/nexa/Heartbeat';
 import { cn } from '@/lib/utils';
+import { useLanguage } from '@/lib/i18n/LanguageProvider';
 
 const STATUS_TEXT = {
   listening: 'Listening',
@@ -26,6 +27,7 @@ const BUSY_PROMPT =
 // Hands-free voice conversation: speak straight to Nexa, she answers out loud.
 export default function NexaVoiceChat({ guest = null, profile = null, className, onAnswer }) {
   const { pathname } = useLocation();
+  const { language } = useLanguage();
   const historyRef = useRef([]);
   const [status, setStatus] = useState('idle');
   const [youSpeaking, setYouSpeaking] = useState(false);
@@ -80,6 +82,7 @@ export default function NexaVoiceChat({ guest = null, profile = null, className,
         city: profile?.city || guest?.city,
         province: profile?.province || guest?.province,
         pageContext: `SettleSmart page: ${pathname}`,
+        language: language.label,
         mode: 'voice',
       });
       const answer = res?.data?.answer;

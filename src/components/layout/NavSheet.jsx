@@ -3,11 +3,15 @@ import { Link } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@/lib/utils';
+import { useLanguage } from '@/lib/i18n/LanguageProvider';
+import LanguageSwitcher from '@/components/i18n/LanguageSwitcher';
+import { navHeading, navText } from '@/lib/navigationConfig';
 
 // Mobile bottom sheet: full-width rows, group headings and order shared with the
 // desktop dropdown. Escape closes, Tab is trapped inside, and the panel clears
 // the home indicator with safe-area padding.
 export default function NavSheet({ open, title, groups, pathname, onClose }) {
+  const { t } = useLanguage();
   const panelRef = useRef(null);
   const closeRef = useRef(null);
 
@@ -77,7 +81,7 @@ export default function NavSheet({ open, title, groups, pathname, onClose }) {
               {groups.map(group => (
                 <div key={group.heading} className="mb-1">
                   <p className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    {group.heading}
+                    {navHeading(t, group)}
                   </p>
                   <div className="space-y-0.5">
                     {group.items.map(item => {
@@ -99,13 +103,17 @@ export default function NavSheet({ open, title, groups, pathname, onClose }) {
                               item.tone === 'danger' ? "text-red-500" : "text-primary/70"
                             )}
                           />
-                          <span className="truncate">{item.label}</span>
+                          <span className="truncate">{navText(t, item)}</span>
                         </Link>
                       );
                     })}
                   </div>
                 </div>
               ))}
+
+              <div className="mt-2 border-t border-border/40 px-1 pt-3">
+                <LanguageSwitcher />
+              </div>
             </div>
           </motion.div>
         </div>

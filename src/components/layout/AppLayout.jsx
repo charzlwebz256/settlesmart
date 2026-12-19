@@ -14,7 +14,8 @@ import { useLocation_ } from '@/lib/LocationContext';
 import LanguageTranslator from '@/components/layout/LanguageTranslator';
 import GlobalSearch from '@/components/search/GlobalSearch';
 import NavDropdown from '@/components/layout/NavDropdown';
-import { NAV_BAR, ROOT_TABS, getActiveTab, visibleGroups, EMERGENCY_LINK } from '@/lib/navigationConfig';
+import { NAV_BAR, ROOT_TABS, getActiveTab, visibleGroups, EMERGENCY_LINK, navText } from '@/lib/navigationConfig';
+import { useLanguage } from '@/lib/i18n/LanguageProvider';
 
 export default function AppLayout() {
   const location = useLocation();
@@ -27,6 +28,7 @@ export default function AppLayout() {
   const navRef = useRef(null);
   const { city: detectedCity, province: detectedProvince } = useLocation_();
   const { user, isAuthenticated, logout, navigateToLogin } = useAuth();
+  const { t } = useLanguage();
   const activeTab = getActiveTab(location.pathname);
   const isRootTab = ROOT_TABS.includes(location.pathname);
   const openNav = NAV_BAR.find(item => item.path === navMenu);
@@ -152,7 +154,7 @@ export default function AppLayout() {
                     )}
                   >
                     <item.icon className="w-4 h-4" />
-                    {item.label}
+                    {navText(t, item)}
                     <ChevronDown className={cn("w-3.5 h-3.5 transition-transform", navMenu === item.path && "rotate-180")} />
                   </button>
                 );
@@ -168,7 +170,7 @@ export default function AppLayout() {
                   )}
                 >
                   <item.icon className="w-4 h-4" />
-                  {item.label}
+                  {navText(t, item)}
                 </Link>
               );
             })}
@@ -176,7 +178,7 @@ export default function AppLayout() {
               {openNav?.groups && (
                 <NavDropdown
                   key={openNav.path}
-                  title={openNav.label}
+                  title={navText(t, openNav)}
                   groups={visibleGroups(openNav.groups, user)}
                   pathname={location.pathname}
                   onClose={() => setNavMenu(null)}

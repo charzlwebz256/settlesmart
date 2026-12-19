@@ -5,6 +5,7 @@ import { base44 } from '@/api/base44Client';
 import { Button } from '@/components/ui/button';
 import { Loader2, RefreshCw, Newspaper, Zap, Briefcase, Home as HomeIcon, Heart, AlertTriangle, Globe, MapPin } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import EnglishOnlyNote from '@/components/i18n/EnglishOnlyNote';
 import { PROVINCES, citiesFor } from '@/data/canadaLocations';
 import {
   MobileSelect as Select, MobileSelectContent as SelectContent, MobileSelectItem as SelectItem,
@@ -144,6 +145,7 @@ export default function CanadianNewsUpdates() {
             <Globe className="w-6 h-6 text-primary" />
             News & Updates
           </h1>
+          <EnglishOnlyNote />
           <p className="text-muted-foreground text-sm flex items-center gap-1.5 flex-wrap">
             <span>BBC, CNN, Al Jazeera, Reuters, CBC, IRCC</span>
             {currentData?.loadedAt && (

@@ -1,4 +1,4 @@
-import { Calendar, Clock, MapPin, Globe, Users, ExternalLink } from 'lucide-react';
+import { Calendar, Clock, MapPin, Globe, Users, ExternalLink, Bookmark, BookmarkCheck } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { format, parseISO } from 'date-fns';
 import EventCalendarActions from '@/components/events/EventCalendarActions';
 import { eventLocation } from '@/lib/eventCalendar';
+import { useLanguage } from '@/lib/i18n/LanguageProvider';
 
 const categoryLabels = {
   workshop: 'Workshop', community: 'Community', language: 'Language', employment: 'Employment',
@@ -14,7 +15,8 @@ const categoryLabels = {
 
 // Full details for one community event, with the same add-to-calendar actions
 // as the card.
-export default function EventDetailDialog({ event, open, onOpenChange }) {
+export default function EventDetailDialog({ event, open, onOpenChange, saved, onSave }) {
+  const { t } = useLanguage();
   if (!event) return null;
 
   let dateDisplay = event.date;
@@ -78,6 +80,17 @@ export default function EventDetailDialog({ event, open, onOpenChange }) {
         )}
 
         <EventCalendarActions event={event} />
+
+        {onSave && (
+          <Button
+            variant={saved ? 'secondary' : 'outline'}
+            onClick={() => onSave(event)}
+            className="w-full gap-1.5 rounded-xl text-xs"
+          >
+            {saved ? <BookmarkCheck className="h-3.5 w-3.5 text-primary" /> : <Bookmark className="h-3.5 w-3.5" />}
+            {saved ? t('events.saved') : t('events.save')}
+          </Button>
+        )}
 
         {event.registration_url && (
           <a href={event.registration_url} target="_blank" rel="noopener noreferrer">

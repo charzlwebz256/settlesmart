@@ -136,6 +136,8 @@ ${pageContext ? `${PAGE_CONTEXT} ${pageContext}` : ''}
 ${history ? `Conversation so far:\n${history}\n` : ''}
 Newcomer said: ${message}
 
+${language ? `The person's saved language is ${language}. Speak in the language they spoke in; when they spoke English but their saved language is not English, speak ${language}. Keep the same SettleSmart page directions.` : ''}
+
 This reply is spoken out loud, so answer as natural speech: two or three short sentences, warm and human, the way a friendly settlement advisor talks, with no lists, headings, emoji, links or web addresses at all. React to what they said first in a few words, then answer the question directly, then give the one next step that matters, then always finish with one short follow-up question. Vary how you open every reply, use contractions, and never sound like a script or repeat their question back to them. When the person asks about an institution, office, clinic, school, library or agency, say its street address, its phone number and its opening hours in plain speech, and name its website instead of reading a URL. Say the name of the office or the page instead of a link, and say where in SettleSmart to tap to continue, for example "open Explore, then Education". If the question is unclear, too vague, or the speech looks garbled, do not guess: ask one short question to confirm what they meant, and nothing else.`;
 
       const answer = await base44.asServiceRole.integrations.Core.InvokeLLM({
@@ -162,7 +164,7 @@ ${serviceContext}
 
 ${pageContext ? `${PAGE_CONTEXT} ${pageContext}` : ''}
 
-${language ? `Reply in this language: ${language}.` : ''}
+${language ? `The person's saved language is ${language}. Reply in the language they wrote in; when they wrote in English but their saved language is not English, reply in ${language}, in short plain sentences. Keep page names and links exactly as they are.` : ''}
 
 ${history ? `Conversation so far:\n${history}\n` : ''}
 Newcomer's message: ${message}

@@ -128,47 +128,52 @@ export const EXPLORE_GROUPS = [
 ];
 
 // The one overflow door: everything that is not Home, Explore or Nexa.
+// Every label carries a dictionary key, translated at render time.
 export const MORE_GROUPS = [
   {
     heading: 'Your account',
+    headingKey: 'nav.account',
     items: [
-      { path: '/checklist', label: 'Checklist', icon: ListChecks },
-      { path: '/profile', label: 'Profile', icon: User },
+      { path: '/checklist', label: 'Checklist', labelKey: 'nav.checklist', icon: ListChecks },
+      { path: '/profile', label: 'Profile', labelKey: 'nav.profile', icon: User },
     ],
   },
   {
     heading: 'Resources',
+    headingKey: 'nav.resources',
     items: [
-      { path: '/more-tools', label: 'SmartLife', icon: Sparkles },
-      { path: '/news', label: 'News and Updates', icon: Newspaper },
-      { path: '/resources/directory', label: 'National Directory', icon: BookOpen },
-      { path: '/transit-map', label: 'Transit Map', icon: Bus },
-      { path: '/legal', label: 'Legal and IRCC', icon: Scale },
+      { path: '/more-tools', label: 'SmartLife', labelKey: 'nav.smartlife', icon: Sparkles },
+      { path: '/news', label: 'News and Updates', labelKey: 'nav.news', icon: Newspaper },
+      { path: '/resources/directory', label: 'National Directory', labelKey: 'nav.directory', icon: BookOpen },
+      { path: '/transit-map', label: 'Transit Map', labelKey: 'nav.transit', icon: Bus },
+      { path: '/legal', label: 'Legal and IRCC', labelKey: 'nav.legal', icon: Scale },
     ],
   },
   {
     heading: 'About and support',
+    headingKey: 'nav.aboutGroup',
     items: [
-      { path: '/about', label: 'About SettleSmart', icon: Info },
-      { path: '/support-us', label: 'Support Us', icon: Heart },
-      { path: '/meet-the-developer', label: 'Meet the Developer', icon: Info },
-      { path: '/connect', label: 'Connect AI Assistants', icon: Plug },
-      { path: '/analytics', label: 'Analytics', icon: BarChart3, adminOnly: true },
+      { path: '/about', label: 'About SettleSmart', labelKey: 'nav.about', icon: Info },
+      { path: '/support-us', label: 'Support Us', labelKey: 'nav.support', icon: Heart },
+      { path: '/meet-the-developer', label: 'Meet the Developer', labelKey: 'nav.developer', icon: Info },
+      { path: '/connect', label: 'Connect AI Assistants', labelKey: 'nav.connect', icon: Plug },
+      { path: '/analytics', label: 'Analytics', labelKey: 'nav.analytics', icon: BarChart3, adminOnly: true },
     ],
   },
 ];
 
 // The three destinations that are always one tap away.
 export const PRIMARY_TABS = [
-  { path: '/', label: 'Home', icon: Home },
-  { path: '/explore', label: 'Explore', icon: Compass },
-  { path: '/assistant', label: 'Nexa', icon: MessageCircle },
+  { path: '/', label: 'Home', labelKey: 'nav.home', icon: Home },
+  { path: '/explore', label: 'Explore', labelKey: 'nav.explore', icon: Compass },
+  { path: '/assistant', label: 'Nexa', labelKey: 'nav.nexa', icon: MessageCircle },
 ];
 
 // The fourth button, on both devices. It only ever opens its list.
 export const MORE_ENTRY = {
   path: '/more',
   label: 'More',
+  labelKey: 'nav.more',
   icon: LayoutGrid,
   groups: MORE_GROUPS,
 };
@@ -188,6 +193,19 @@ export function getActiveTab(pathname) {
 
 export function findExploreGroup(slug) {
   return EXPLORE_GROUPS.find(group => group.slug === slug) || null;
+}
+
+// A navigation label in the chosen language, falling back to the English label.
+export function navText(t, entry) {
+  if (!entry) return '';
+  if (entry.labelKey && typeof t === 'function') return t(entry.labelKey);
+  return entry.label || '';
+}
+
+export function navHeading(t, group) {
+  if (!group) return '';
+  if (group.headingKey && typeof t === 'function') return t(group.headingKey);
+  return group.heading || '';
 }
 
 // Drop admin-only entries for everyone else.

@@ -10,6 +10,7 @@ import NexaVoiceChat from '@/components/assistant/NexaVoiceChat';
 import NexaChatPanel from '@/components/nexa/NexaChatPanel';
 import { useAuth } from '@/lib/AuthContext';
 import { useLocation_ } from '@/lib/LocationContext';
+import { useLanguage } from '@/lib/i18n/LanguageProvider';
 
 const STATUS_LABELS = {
   permanent_resident: 'Permanent resident',
@@ -24,6 +25,7 @@ const STATUS_LABELS = {
 export default function Assistant() {
   const { isAuthenticated, user } = useAuth();
   const { city: detectedCity, province: detectedProvince } = useLocation_();
+  const { t, isEnglish } = useLanguage();
   const [guest, setGuest] = useState(null);
   const [mode, setMode] = useState('talk');
 
@@ -66,8 +68,8 @@ export default function Assistant() {
               <Sparkles className="h-5 w-5 text-primary" />
             </div>
             <div className="min-w-0">
-              <h1 className="font-heading text-lg font-bold leading-tight">Nexa</h1>
-              <p className="truncate text-xs text-muted-foreground">Ask anything about settling in Canada, and get answers grounded in verified services near you</p>
+              <h1 className="font-heading text-lg font-bold leading-tight">{t('nexa.title')}</h1>
+              <p className="truncate text-xs text-muted-foreground">{t('nexa.subtitle')}</p>
             </div>
           </div>
 
@@ -118,7 +120,7 @@ export default function Assistant() {
             mode === 'talk' ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:text-foreground'
           }`}
         >
-          <Mic className="h-3.5 w-3.5" /> Talk
+          <Mic className="h-3.5 w-3.5" /> {t('nexa.talk')}
         </button>
         <button
           onClick={() => setMode('voice')}
@@ -126,7 +128,7 @@ export default function Assistant() {
             mode === 'voice' ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:text-foreground'
           }`}
         >
-          <Volume2 className="h-3.5 w-3.5" /> Voice chat
+          <Volume2 className="h-3.5 w-3.5" /> {t('nexa.voiceChat')}
         </button>
         <button
           onClick={() => setMode('type')}
@@ -134,9 +136,24 @@ export default function Assistant() {
             mode === 'type' ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:text-foreground'
           }`}
         >
-          <Keyboard className="h-3.5 w-3.5" /> Type
+          <Keyboard className="h-3.5 w-3.5" /> {t('nexa.type')}
         </button>
       </div>
+
+      {/* The live call speaks English only, so a non-English visitor is offered
+          the text chat in their own language instead. */}
+      {!isEnglish && mode === 'talk' && (
+        <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
+          <p className="text-xs font-medium leading-relaxed text-foreground">{t('nexa.liveEnglish')}</p>
+          <button
+            onClick={() => setMode('type')}
+            className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
+          >
+            <Keyboard className="h-3.5 w-3.5" />
+            {t('nexa.useTextChat')}
+          </button>
+        </div>
+      )}
 
       {mode === 'talk' ? (
       <div className="grid grid-cols-1 gap-5 md:grid-cols-[minmax(0,20rem)_1fr] md:items-start">

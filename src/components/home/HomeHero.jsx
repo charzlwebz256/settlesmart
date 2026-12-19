@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import BannerWeather from './BannerWeather';
+import { useLanguage } from '@/lib/i18n/LanguageProvider';
 
 const STATUS_LABELS = {
   permanent_resident: 'Permanent resident',
@@ -20,6 +21,7 @@ const STATUS_LABELS = {
 // helps you do, and what to do next. Emergency numbers sit right here so nobody
 // has to open a menu to find 911.
 export default function HomeHero({ user, profile, city, province, hasProfile, onStartWizard }) {
+  const { t } = useLanguage();
   const activeCity = city || profile?.city;
   const activeProvince = province || profile?.province;
   const place = [activeCity, activeProvince].filter(Boolean).join(', ');
@@ -53,18 +55,16 @@ export default function HomeHero({ user, profile, city, province, hasProfile, on
           </div>
         )}
 
-        <div className="grid grid-cols-[1.2fr_1fr] items-center gap-3 md:grid-cols-2 md:gap-12">
-          <div>
-            <h1 className="font-heading font-extrabold text-2xl text-foreground leading-[1.15] sm:text-3xl md:text-5xl md:leading-[1.1]">
-              Settle smarter, Live better
+        <div className="grid grid-cols-[1.4fr_1fr] items-center gap-3 sm:gap-5 md:grid-cols-2 md:gap-12">
+          <div className="min-w-0">
+            <h1 className="font-heading font-extrabold text-[1.35rem] leading-[1.15] text-foreground sm:text-3xl sm:leading-[1.15] md:text-5xl md:leading-[1.1]">
+              {t('home.title')}
             </h1>
-            <p className="font-heading font-extrabold text-xl text-primary-strong leading-tight mt-1 sm:text-xl md:text-3xl">
-              &amp; Thrive in Canada
+            <p className="mt-1 font-heading font-extrabold text-base leading-snug text-primary-strong sm:text-xl md:mt-2 md:text-3xl">
+              {t('home.subtitle')}
             </p>
-            <p className="mt-2 text-sm font-medium leading-relaxed text-foreground/80 sm:text-base md:mt-4 md:text-lg">
-              Free, verified settlement help for newcomers settling in Canada: your first steps, local
-              services by province and city, jobs, housing, health care and benefits. Browsing needs no
-              account.
+            <p className="mt-2 max-w-[52ch] break-words text-[13px] font-medium leading-relaxed text-foreground/80 sm:mt-3 sm:text-base md:mt-4 md:text-lg">
+              {t('home.body')}
             </p>
           </div>
           <img
@@ -73,7 +73,7 @@ export default function HomeHero({ user, profile, city, province, hasProfile, on
             loading="eager"
             fetchPriority="high"
             decoding="async"
-            className="max-h-[260px] w-full object-contain sm:max-h-[340px] md:ml-auto md:mr-0 md:max-h-[480px]"
+            className="max-h-[160px] w-full object-contain sm:max-h-[340px] md:ml-auto md:mr-0 md:max-h-[480px]"
           />
         </div>
 
@@ -83,12 +83,9 @@ export default function HomeHero({ user, profile, city, province, hasProfile, on
               <span className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
                 <Users className="w-4 h-4" />
               </span>
-              <h2 className="font-heading font-bold text-sm">Who this is for</h2>
+              <h2 className="font-heading font-bold text-sm">{t('home.who')}</h2>
             </div>
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              Anyone building a life in Canada: permanent residents, refugees and asylum seekers,
-              international students, temporary workers and families.
-            </p>
+            <p className="text-xs leading-relaxed text-muted-foreground break-words">{t('home.whoBody')}</p>
           </div>
 
           <div className="rounded-2xl bg-card border border-border/60 p-5">
@@ -96,12 +93,12 @@ export default function HomeHero({ user, profile, city, province, hasProfile, on
               <span className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
                 <CheckCircle2 className="w-4 h-4" />
               </span>
-              <h2 className="font-heading font-bold text-sm">What it helps you do</h2>
+              <h2 className="font-heading font-bold text-sm">{t('home.what')}</h2>
             </div>
-            <ul className="text-xs text-muted-foreground leading-relaxed space-y-1">
-              <li>Get a SIN, health card and bank account</li>
-              <li>Find verified services in your province and city</li>
-              <li>Look for work, housing and free language classes</li>
+            <ul className="space-y-1 text-xs leading-relaxed text-muted-foreground break-words">
+              <li>{t('home.what1')}</li>
+              <li>{t('home.what2')}</li>
+              <li>{t('home.what3')}</li>
             </ul>
           </div>
 
@@ -110,18 +107,16 @@ export default function HomeHero({ user, profile, city, province, hasProfile, on
               <span className="w-8 h-8 rounded-lg bg-primary text-primary-foreground flex items-center justify-center">
                 <ArrowRight className="w-4 h-4" />
               </span>
-              <h2 className="font-heading font-bold text-sm">What to do next</h2>
+              <h2 className="font-heading font-bold text-sm">{t('home.next')}</h2>
             </div>
-            <p className="text-xs text-muted-foreground leading-relaxed mb-3">
-              Start with a checklist built around your province, status and arrival date.
-            </p>
+            <p className="mb-3 text-xs leading-relaxed text-muted-foreground break-words">{t('home.nextBody')}</p>
             <Button
               onClick={onStartWizard}
               size="sm"
               className="w-full rounded-xl gap-1.5 h-9 bg-primary hover:bg-primary/90 font-semibold"
             >
               <ListChecks className="w-4 h-4" />
-              {hasProfile ? 'Update my checklist' : 'Build my checklist'}
+              {hasProfile ? t('home.updateChecklist') : t('home.buildChecklist')}
             </Button>
           </div>
         </div>
@@ -130,18 +125,18 @@ export default function HomeHero({ user, profile, city, province, hasProfile, on
           {hasProfile && (
             <Link to="/checklist">
               <Button size="lg" className="rounded-xl gap-2 h-11 px-5 font-semibold">
-                <ListChecks className="w-4 h-4" /> Continue my checklist
+                <ListChecks className="w-4 h-4" /> {t('home.continueChecklist')}
               </Button>
             </Link>
           )}
           <Link to="/near-me">
             <Button size="lg" variant="outline" className="rounded-xl gap-2 h-11 px-5 font-semibold">
-              <MapPin className="w-4 h-4" /> Services near me
+              <MapPin className="w-4 h-4" /> {t('home.nearMe')}
             </Button>
           </Link>
           <Link to="/assistant">
             <Button size="lg" variant="outline" className="rounded-xl gap-2 h-11 px-5 font-semibold">
-              <MessageSquareText className="w-4 h-4" /> Ask Nexa
+              <MessageSquareText className="w-4 h-4" /> {t('home.askNexa')}
             </Button>
           </Link>
         </div>
@@ -150,8 +145,8 @@ export default function HomeHero({ user, profile, city, province, hasProfile, on
         <div className="mt-7 rounded-2xl border border-red-500/25 bg-red-500/5 p-4">
           <div className="flex flex-wrap items-center gap-2 mb-3">
             <AlertTriangle className="w-4 h-4 text-red-600 flex-shrink-0" />
-            <span className="text-sm font-bold text-red-700 dark:text-red-300">In an emergency</span>
-            <span className="text-xs text-muted-foreground">No account, no menu, no waiting.</span>
+            <span className="text-sm font-bold text-red-700 dark:text-red-300">{t('home.emergencyTitle')}</span>
+            <span className="text-xs text-muted-foreground">{t('home.emergencyBody')}</span>
           </div>
           <div className="flex flex-wrap gap-2">
             <a
@@ -182,8 +177,8 @@ export default function HomeHero({ user, profile, city, province, hasProfile, on
         </div>
 
         <p className="mt-4 text-[11px] text-muted-foreground inline-flex items-center gap-1.5">
-          <Sparkles className="w-3.5 h-3.5 text-primary" />
-          Nexa gives general settlement guidance, not legal, immigration or medical advice.
+          <Sparkles className="w-3.5 h-3.5 flex-shrink-0 text-primary" />
+          <span className="min-w-0 break-words">{t('home.disclaimer')}</span>
         </p>
       </div>
     </section>

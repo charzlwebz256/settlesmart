@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { base44 } from '@/api/base44Client';
 import { AlertTriangle, BookOpen, Bus, Compass, Download, FileDown, HeartHandshake, Home, Landmark, MapPin, PawPrint, Search, ShoppingBag, Trees, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import EnglishOnlyNote from '@/components/i18n/EnglishOnlyNote';
 import { SERVICE_DIRECTORY as DIRECTORY, PROVINCES } from '@/data/nationalDirectory';
 import DirectoryEntry from '@/components/directory/DirectoryEntry';
 import { downloadDirectoryHtml, downloadDirectoryPdf } from '@/lib/directoryDownload';
@@ -93,6 +94,7 @@ export default function NationalDirectory() {
           Emergency, housing, banking, family, seniors, transit, shopping, parks, libraries and pet services across all 13
           provinces and territories.
         </p>
+        <EnglishOnlyNote />
         <div className="mt-3 flex flex-wrap gap-2">
           <button
             onClick={downloadDirectoryPdf}

@@ -1,7 +1,18 @@
 import { base44 } from '@/api/base44Client';
+import { speechCodeFor } from '@/lib/i18n/languages';
 
 // One warm, natural speaking voice for everything Nexa says out loud.
 const VOICE = 'honey';
+const LANGUAGE_KEY = 'settlesmart.language';
+
+// The voice speaks the language the app is set to, not an English accent.
+function voiceLanguage() {
+  try {
+    return speechCodeFor(localStorage.getItem(LANGUAGE_KEY) || 'en');
+  } catch (_e) {
+    return 'en';
+  }
+}
 
 const cache = new Map();
 let currentAudio = null;
@@ -139,13 +150,19 @@ export async function playNexaVoice(text, handlers = {}) {
   }
   stopNexaVoice();
   const token = playToken;
+  const language = voiceLanguage();
+  const cacheKey = `${language}:${plain}`;
   handlers.onStart?.();
   try {
-    let url = cache.get(plain);
+    let url = cache.get(cacheKey);
     if (!url) {
-      const result = await base44.integrations.Core.GenerateSpeech({ text: plain, voice: VOICE, language_code: 'en' });
+      const result = await base44.integrations.Core.GenerateSpeech({
+        text: plain,
+        voice: VOICE,
+        language_code: language,
+      });
       url = result?.url;
-      if (url) cache.set(plain, url);
+      if (url) cache.set(cacheKey, url);
     }
     if (token !== playToken) return;
     if (!url) throw new Error('No audio returned');

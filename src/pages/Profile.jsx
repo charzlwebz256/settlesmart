@@ -18,6 +18,8 @@ import { cn } from '@/lib/utils';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useNavigate, Link } from 'react-router-dom';
 import { PROVINCES, PROVINCE_CITIES } from '@/data/canadaLocations';
+import { useLanguage } from '@/lib/i18n/LanguageProvider';
+import LanguageSwitcher from '@/components/i18n/LanguageSwitcher';
 
 const IMMIGRATION_STATUSES = [
   { value: 'permanent_resident', label: 'Permanent Resident' },
@@ -66,6 +68,7 @@ export default function Profile() {
   const [saveError, setSaveError] = useState(null);
 
   const { requireAuth } = useAuth();
+  const { t, lang } = useLanguage();
 
   const { data: user } = useQuery({
     queryKey: ['currentUser'],
@@ -133,6 +136,9 @@ export default function Profile() {
     const payload = Object.fromEntries(
       Object.entries(rawPayload).filter(([, v]) => v !== '' && v !== undefined)
     );
+    // The switcher saves the language on its own, so the form must never
+    // overwrite it with an older value.
+    payload.language_preference = lang;
     try {
       // Update existing profile, or create one if none exists yet (blank profile on first sign-in)
       if (id) {
@@ -183,10 +189,20 @@ export default function Profile() {
   return (
     <div className="max-w-2xl mx-auto px-4 py-6 pb-24 md:pb-8">
       <div className="mb-8">
-        <h1 className="font-heading font-bold text-2xl md:text-3xl mb-2">Your Profile</h1>
+        <h1 className="font-heading font-bold text-2xl md:text-3xl mb-2">{t('profile.title')}</h1>
         <p className="text-muted-foreground text-sm">
           {user ? (user.full_name || user.email) : 'Browsing as a guest. Sign in to save your profile.'}
         </p>
+      </div>
+
+      {/* Language: saved here, on the profile and on this device */}
+      <div id="language" className="mb-6 rounded-2xl border border-border/50 bg-card p-5">
+        <h3 className="mb-1 flex items-center gap-2 font-heading text-base font-bold">
+          <Globe className="h-4 w-4 text-primary" />
+          {t('profile.language')}
+        </h3>
+        <p className="mb-3 text-xs leading-relaxed text-muted-foreground">{t('profile.languageBody')}</p>
+        <LanguageSwitcher label={false} />
       </div>
 
       {/* Emergency is one tap away from the profile, on every device */}
@@ -222,11 +238,11 @@ export default function Profile() {
         <div className="bg-card rounded-2xl border border-border/50 p-6">
           <h3 className="font-heading font-bold text-base mb-4 flex items-center gap-2">
             <MapPin className="w-4 h-4 text-primary" />
-            Location
+            {t('profile.location')}
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Province</label>
+              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">{t('profile.province')}</label>
               <Select value={form.province || undefined} onValueChange={updateProvince}>
                 <SelectTrigger className="w-full h-9 rounded-lg border border-input bg-transparent px-3 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring">
                   <SelectValue placeholder="Select province" />
@@ -237,7 +253,7 @@ export default function Profile() {
               </Select>
             </div>
             <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">City</label>
+              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">{t('profile.city')}</label>
               <Select value={form.city || undefined} onValueChange={v => updateField('city', v)} disabled={!form.province}>
                 <SelectTrigger className="w-full h-9 rounded-lg border border-input bg-transparent px-3 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50">
                   <SelectValue placeholder={form.province ? 'Select city' : 'Select province first'} />
@@ -248,7 +264,7 @@ export default function Profile() {
               </Select>
             </div>
             <div className="sm:col-span-2">
-              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Date landed in Canada</label>
+              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">{t('profile.arrived')}</label>
               <input
                 type="date"
                 value={form.arrival_date || ''}
@@ -267,11 +283,11 @@ export default function Profile() {
         <div className="bg-card rounded-2xl border border-border/50 p-6">
           <h3 className="font-heading font-bold text-base mb-4 flex items-center gap-2">
             <Globe className="w-4 h-4 text-primary" />
-            Status & Language
+            {t('profile.statusLanguage')}
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Immigration Status</label>
+              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">{t('profile.status')}</label>
               <Select value={form.immigration_status || undefined} onValueChange={v => updateField('immigration_status', v)}>
                 <SelectTrigger className="w-full h-9 rounded-lg border border-input bg-transparent px-3 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring">
                   <SelectValue placeholder="Select status" />
@@ -282,7 +298,7 @@ export default function Profile() {
               </Select>
             </div>
             <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">English Level</label>
+              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">{t('profile.englishLevel')}</label>
               <Select value={form.english_level || undefined} onValueChange={v => updateField('english_level', v)}>
                 <SelectTrigger className="w-full h-9 rounded-lg border border-input bg-transparent px-3 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring">
                   <SelectValue placeholder="Select level" />
@@ -297,7 +313,7 @@ export default function Profile() {
 
         {/* Interests */}
         <div className="bg-card rounded-2xl border border-border/50 p-6">
-          <h3 className="font-heading font-bold text-base mb-4">Your Interests</h3>
+          <h3 className="font-heading font-bold text-base mb-4">{t('profile.interests')}</h3>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {interestOptions.map(opt => {
               const active = (form.interests || []).includes(opt.value);
@@ -331,12 +347,12 @@ export default function Profile() {
             )}
           >
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : saved ? <CheckCircle2 className="w-4 h-4 success-pop" /> : <Save className="w-4 h-4" />}
-            {saving ? 'Saving...' : saved ? 'Saved!' : 'Save Changes'}
+            {saving ? t('common.saving') : saved ? t('common.saved') : t('profile.saveChanges')}
           </Button>
           {user && (
             <Button variant="outline" onClick={handleLogout} className="rounded-xl gap-2">
               <LogOut className="w-4 h-4" />
-              Log Out
+              {t('profile.logOut')}
             </Button>
           )}
         </div>
@@ -346,14 +362,14 @@ export default function Profile() {
 
         {/* Information */}
         <div className="bg-card rounded-2xl border border-border/50 p-6">
-          <h3 className="font-heading font-bold text-base mb-4">Information</h3>
+          <h3 className="font-heading font-bold text-base mb-4">{t('profile.information')}</h3>
           <div className="space-y-2">
             <Link to="/about" className="flex items-center justify-between p-3 rounded-lg hover:bg-muted transition-colors">
-              <span className="text-sm font-medium">About SettleSmart</span>
+              <span className="text-sm font-medium">{t('profile.about')}</span>
               <ExternalLink className="w-4 h-4 text-muted-foreground" />
             </Link>
             <Link to="/privacy" className="flex items-center justify-between p-3 rounded-lg hover:bg-muted transition-colors">
-              <span className="text-sm font-medium">Privacy Policy</span>
+              <span className="text-sm font-medium">{t('profile.privacy')}</span>
               <ExternalLink className="w-4 h-4 text-muted-foreground" />
             </Link>
           </div>
@@ -362,13 +378,13 @@ export default function Profile() {
         {/* Danger Zone */}
         {user && (
         <div className="bg-destructive/5 border border-destructive/20 rounded-2xl p-5">
-          <h3 className="font-heading font-bold text-sm text-destructive mb-1">Danger Zone</h3>
-          <p className="text-xs text-muted-foreground mb-4">Permanently delete your account and all associated data. This cannot be undone.</p>
+          <h3 className="font-heading font-bold text-sm text-destructive mb-1">{t('profile.dangerZone')}</h3>
+          <p className="text-xs text-muted-foreground mb-4">{t('profile.dangerBody')}</p>
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button variant="destructive" size="sm" className="rounded-xl gap-2">
                 <Trash2 className="w-4 h-4" />
-                Delete Account
+                {t('profile.deleteAccount')}
               </Button>
             </AlertDialogTrigger>
             <AlertDialogContent>

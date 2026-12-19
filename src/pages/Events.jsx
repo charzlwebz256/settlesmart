@@ -93,7 +93,14 @@ export default function Events() {
     } else {
       queryClient.setQueryData(['savedEvents'], old => [...(old || []), { id: 'optimistic-' + event.id, event_id: event.id, notify: true }]);
       try {
-        await base44.entities.SavedEvent.create({ event_id: event.id, notify: true });
+        await base44.entities.SavedEvent.create({
+          event_id: event.id,
+          notify: true,
+          event_title: event.title,
+          event_date: event.date,
+          event_time: event.time || '',
+          location: event.location || (event.is_online ? 'Online' : ''),
+        });
       } catch {
         queryClient.setQueryData(['savedEvents'], previous);
       }
@@ -108,7 +115,14 @@ export default function Events() {
         await base44.entities.SavedEvent.update(existing.id, { notify: true });
       }
     } else {
-      await base44.entities.SavedEvent.create({ event_id: event.id, notify: true });
+      await base44.entities.SavedEvent.create({
+        event_id: event.id,
+        notify: true,
+        event_title: event.title,
+        event_date: event.date,
+        event_time: event.time || '',
+        location: event.location || (event.is_online ? 'Online' : ''),
+      });
     }
     queryClient.invalidateQueries({ queryKey: ['savedEvents'] });
   };
