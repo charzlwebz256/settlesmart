@@ -309,6 +309,14 @@ export default function SmartMap({
       window.visualViewport?.removeEventListener('resize', resize);
       if (mapRef.current) maps.event.clearInstanceListeners(mapRef.current);
       mapRef.current = null;
+      // Buses belong to the map that drew them: a rebuilt map starts clean
+      // instead of inheriting markers with no position.
+      if (busFrame.current) cancelAnimationFrame(busFrame.current);
+      busFrame.current = 0;
+      busMarkers.current.forEach((marker) => marker.setMap(null));
+      busMarkers.current.clear();
+      busMotion.current.clear();
+      lastPanAt.current = 0;
     };
   }, [ready]);
 
@@ -454,9 +462,10 @@ export default function SmartMap({
     const followKey = followBusRef.current;
     if (followRef.current && followKey && mapRef.current && now - lastPanAt.current > 220) {
       const marker = busMarkers.current.get(followKey);
-      if (marker) {
+      const at = marker?.getPosition();
+      if (at) {
         lastPanAt.current = now;
-        mapRef.current.panTo(marker.getPosition());
+        mapRef.current.panTo(at);
       }
     }
 
@@ -469,6 +478,13 @@ export default function SmartMap({
     const entry = busMotion.current.get(key);
     if (!entry) return;
     const position = marker.getPosition();
+    // A marker can come back without a position when the map was rebuilt
+    // underneath it. That is not a move to animate: the bus is simply placed.
+    if (!position) {
+      entry.path = null;
+      marker.setPosition(target);
+      return;
+    }
     const from = { lat: position.lat(), lng: position.lng() };
     const straight = metersBetween([from.lat, from.lng], [target.lat, target.lng]);
     if (straight < BUS_MIN_MOVE_M) {
