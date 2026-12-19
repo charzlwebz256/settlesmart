@@ -1,6 +1,6 @@
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect } from 'react';
-import { Menu, X, ChevronLeft, ChevronDown, Moon, Sun, LogIn, LogOut, ShieldAlert } from 'lucide-react';
+import { Menu, X, ChevronLeft, ChevronDown, Moon, Sun, LogIn, LogOut, ShieldAlert, Search } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
 import { useState, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -14,27 +14,7 @@ import { useLocation_ } from '@/lib/LocationContext';
 import LanguageTranslator from '@/components/layout/LanguageTranslator';
 import GlobalSearch from '@/components/search/GlobalSearch';
 import NavDropdown from '@/components/layout/NavDropdown';
-import { DESKTOP_NAV, ROOT_TABS, getActiveTab, visibleGroups, EMERGENCY_LINK } from '@/lib/navigationConfig';
-
-// Desktop tab button for a destination that owns a menu. The menu itself is
-// shared, so every dropdown opens in the same place under the header.
-function NavTab({ item, isActive, isOpen, onToggle }) {
-  return (
-    <button
-      onClick={onToggle}
-      aria-expanded={isOpen}
-      aria-haspopup="true"
-      className={cn(
-        "nav-pulse-btn flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-[13px] font-medium transition-all duration-200 lg:px-3 lg:text-sm",
-        isActive || isOpen ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"
-      )}
-    >
-      <item.icon className="w-4 h-4" />
-      {item.label}
-      <ChevronDown className={cn("w-3.5 h-3.5 transition-transform", isOpen && "rotate-180")} />
-    </button>
-  );
-}
+import { NAV_BAR, ROOT_TABS, getActiveTab, visibleGroups, EMERGENCY_LINK } from '@/lib/navigationConfig';
 
 export default function AppLayout() {
   const location = useLocation();
@@ -49,7 +29,7 @@ export default function AppLayout() {
   const { user, isAuthenticated, logout, navigateToLogin } = useAuth();
   const activeTab = getActiveTab(location.pathname);
   const isRootTab = ROOT_TABS.includes(location.pathname);
-  const openNav = DESKTOP_NAV.find(item => item.path === navMenu);
+  const openNav = NAV_BAR.find(item => item.path === navMenu);
 
   // Scroll to top on every route change; any open dropdown closes with the page
   useEffect(() => {
@@ -155,19 +135,26 @@ export default function AppLayout() {
             </Link>
           )}
 
-          {/* Desktop Nav: the five destinations plus the single More door */}
+          {/* Desktop Nav: Home, Explore and Nexa, plus the single More door */}
           <nav ref={navRef} className="hidden md:flex min-w-0 items-center gap-0.5">
-            {DESKTOP_NAV.map(item => {
+            {NAV_BAR.map(item => {
               const isActive = activeTab === item.path;
               if (item.groups) {
                 return (
-                  <NavTab
+                  <button
                     key={item.path}
-                    item={item}
-                    isActive={isActive}
-                    isOpen={navMenu === item.path}
-                    onToggle={() => setNavMenu(prev => (prev === item.path ? null : item.path))}
-                  />
+                    onClick={() => setNavMenu(prev => (prev === item.path ? null : item.path))}
+                    aria-expanded={navMenu === item.path}
+                    aria-haspopup="true"
+                    className={cn(
+                      "nav-pulse-btn flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-[13px] font-medium transition-all duration-200 lg:px-3 lg:text-sm",
+                      isActive || navMenu === item.path ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    )}
+                  >
+                    <item.icon className="w-4 h-4" />
+                    {item.label}
+                    <ChevronDown className={cn("w-3.5 h-3.5 transition-transform", navMenu === item.path && "rotate-180")} />
+                  </button>
                 );
               }
               return (
@@ -197,8 +184,15 @@ export default function AppLayout() {
             </AnimatePresence>
           </nav>
 
-          {/* Right side: emergency + theme + language + account */}
+          {/* Right side: search + emergency + theme + language + account */}
           <div className="flex items-center gap-1">
+            <button
+              onClick={() => setSearchOpen(true)}
+              aria-label="Search"
+              className="hidden min-w-[44px] min-h-[44px] items-center justify-center rounded-lg transition-colors hover:bg-muted md:flex"
+            >
+              <Search className="w-5 h-5" />
+            </button>
             <Link
               to={EMERGENCY_LINK.path}
               aria-label={EMERGENCY_LINK.label}
@@ -209,7 +203,7 @@ export default function AppLayout() {
             </Link>
             <button
               onClick={toggleTheme}
-              className="p-2 rounded-lg hover:bg-muted min-w-[44px] min-h-[44px] flex items-center justify-center"
+              className="hidden p-2 rounded-lg hover:bg-muted min-w-[44px] min-h-[44px] sm:flex items-center justify-center"
               aria-label="Toggle theme"
             >
               {isDark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
@@ -235,7 +229,7 @@ export default function AppLayout() {
               transition={{ duration: 0.18 }}
               className="absolute top-full right-0 w-72 border border-border/50 rounded-bl-2xl bg-card/95 backdrop-blur-xl shadow-xl p-3 z-50"
             >
-              {/* Account only: navigation lives in the header and the Profile sheet */}
+              {/* Account only: navigation lives in the header tabs and the More menu */}
               <div className="px-4 pb-2 pt-1">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Account</p>
                 <p className="mt-1 truncate text-sm font-semibold text-foreground">

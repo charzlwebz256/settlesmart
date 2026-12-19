@@ -1,7 +1,8 @@
 import {
-  Home, Compass, MessageCircle, ListChecks, User,
-  Wallet, Search, MapPin, Building2, Heart, Briefcase, Sparkles, GraduationCap,
-  LayoutGrid, Newspaper, BookOpen, Bus, Scale, Info, Plug, BarChart3, ShieldAlert,
+  Home, Compass, MessageCircle,
+  Wallet, Search, MapPin, Building2, Heart, Briefcase, Sparkles, GraduationCap, BookOpen,
+  LayoutGrid, Newspaper, Bus, Scale, Info, Plug, BarChart3, ShieldAlert,
+  ListChecks, User,
 } from 'lucide-react';
 
 // Single source of truth for navigation. The desktop header (AppLayout) and the
@@ -15,36 +16,106 @@ export const EMERGENCY_LINK = {
   tone: 'danger',
 };
 
-// Explore is grouped, and the same groups and order are used everywhere.
+// Explore is a hub of four grouped cards, each with its own page at
+// /explore/<slug>. The same groups feed the hub, the group pages and the counts.
 export const EXPLORE_GROUPS = [
   {
-    heading: 'Money and Benefits',
+    slug: 'money-benefits',
+    title: 'Money and Benefits',
+    description: 'Payments you may qualify for, free services near you, and where to get help with money.',
+    icon: Wallet,
     items: [
-      { path: '/benefits', label: 'Benefits', icon: Wallet },
-      { path: '/services', label: 'Settlement Services', icon: Search },
-      { path: '/near-me', label: 'Near Me', icon: MapPin },
+      {
+        path: '/benefits',
+        label: 'Benefits',
+        icon: Wallet,
+        description: 'Federal and provincial payments, and what to bring when you apply.',
+      },
+      {
+        path: '/services',
+        label: 'Settlement Services',
+        icon: Search,
+        description: 'Verified free help near you, from language classes to legal advice.',
+      },
+      {
+        path: '/near-me',
+        label: 'Near Me',
+        icon: MapPin,
+        description: 'Food banks, clinics, libraries and settlement offices around you.',
+      },
     ],
   },
   {
-    heading: 'Housing',
-    items: [{ path: '/housing', label: 'Housing', icon: Building2 }],
-  },
-  {
-    heading: 'Health',
-    items: [{ path: '/healthcare', label: 'Healthcare', icon: Heart }],
-  },
-  {
-    heading: 'Work and Study',
+    slug: 'housing',
+    title: 'Housing',
+    description: 'Search rentals, track every application, and find help with rent and deposits.',
+    icon: Building2,
     items: [
-      { path: '/jobs', label: 'Job Search', icon: Briefcase },
-      { path: '/work', label: 'Career Tools', icon: Sparkles },
-      { path: '/scholarships', label: 'Scholarships', icon: GraduationCap },
+      {
+        path: '/housing',
+        label: 'Housing',
+        icon: Building2,
+        description: 'The major rental sites in one place, an application tracker and rent programs.',
+      },
+    ],
+  },
+  {
+    slug: 'health',
+    title: 'Health',
+    description: 'Health cards, family doctors, and free or low-cost care in your province.',
+    icon: Heart,
+    items: [
+      {
+        path: '/healthcare',
+        label: 'Healthcare',
+        icon: Heart,
+        description: 'How to get a health card, find a doctor and reach mental health support.',
+      },
+    ],
+  },
+  {
+    slug: 'work-study',
+    title: 'Work and Study',
+    description: 'Jobs, career tools, scholarships and schools for you and your family.',
+    icon: Briefcase,
+    items: [
+      {
+        path: '/jobs',
+        label: 'Job Search',
+        icon: Briefcase,
+        description: 'Newcomer-friendly openings near you, with alerts for new roles.',
+      },
+      {
+        path: '/work',
+        label: 'Career Tools',
+        icon: Sparkles,
+        description: 'Resume builder, job tracker, interview prep and workplace rights.',
+      },
+      {
+        path: '/scholarships',
+        label: 'Scholarships',
+        icon: GraduationCap,
+        description: 'Grants and awards for newcomers, students and refugees.',
+      },
+      {
+        path: '/education',
+        label: 'Education',
+        icon: BookOpen,
+        description: 'Schools, language classes and credential recognition across Canada.',
+      },
     ],
   },
 ];
 
-// The one overflow door: everything that is not one of the five destinations.
+// The one overflow door: everything that is not Home, Explore or Nexa.
 export const MORE_GROUPS = [
+  {
+    heading: 'Your account',
+    items: [
+      { path: '/checklist', label: 'Checklist', icon: ListChecks },
+      { path: '/profile', label: 'Profile', icon: User },
+    ],
+  },
   {
     heading: 'Resources',
     items: [
@@ -67,15 +138,14 @@ export const MORE_GROUPS = [
   },
 ];
 
-// The five destinations, identical on both devices.
+// The three destinations that are always one tap away.
 export const PRIMARY_TABS = [
   { path: '/', label: 'Home', icon: Home },
-  { path: '/explore', label: 'Explore', icon: Compass, groups: EXPLORE_GROUPS },
-  { path: '/assistant', label: 'Ask Nexa', icon: MessageCircle },
-  { path: '/checklist', label: 'Checklist', icon: ListChecks },
-  { path: '/profile', label: 'Profile', icon: User, sheet: true },
+  { path: '/explore', label: 'Explore', icon: Compass },
+  { path: '/assistant', label: 'Nexa', icon: MessageCircle },
 ];
 
+// The fourth button, on both devices. It only ever opens its list.
 export const MORE_ENTRY = {
   path: '/more',
   label: 'More',
@@ -83,36 +153,21 @@ export const MORE_ENTRY = {
   groups: MORE_GROUPS,
 };
 
-// Desktop header: the five tabs plus the More door.
-export const DESKTOP_NAV = [...PRIMARY_TABS, MORE_ENTRY];
-
-// Mobile Profile sheet: the profile itself, emergency help, then the More door.
-export const MOBILE_PROFILE_GROUPS = [
-  {
-    heading: 'Your account',
-    items: [
-      { path: '/profile', label: 'My Profile', icon: User },
-      EMERGENCY_LINK,
-    ],
-  },
-  ...MORE_GROUPS,
-];
+// Four buttons, identical on desktop and mobile.
+export const NAV_BAR = [...PRIMARY_TABS, MORE_ENTRY];
 
 // Root pages keep the logo; every other page shows the back button.
-export const ROOT_TABS = ['/', '/explore', '/assistant', '/checklist', '/profile', '/more'];
-
-const GROUPED_PATHS = [
-  ...PRIMARY_TABS.filter(tab => tab.groups)
-    .flatMap(tab => tab.groups.flatMap(group => group.items.map(item => ({ path: item.path, tab: tab.path })))),
-  ...MORE_GROUPS.flatMap(group => group.items.map(item => ({ path: item.path, tab: '/more' }))),
-];
+export const ROOT_TABS = ['/', '/explore', '/assistant', '/more'];
 
 // Which top-level destination owns the current page.
 export function getActiveTab(pathname) {
-  const match = GROUPED_PATHS.find(item => item.path === pathname);
-  if (match) return match.tab;
-  if (pathname === '/resources' || pathname.startsWith('/resources/')) return '/more';
+  if (pathname === '/explore' || pathname.startsWith('/explore/')) return '/explore';
+  if (MORE_GROUPS.some(group => group.items.some(item => item.path === pathname))) return '/more';
   return pathname;
+}
+
+export function findExploreGroup(slug) {
+  return EXPLORE_GROUPS.find(group => group.slug === slug) || null;
 }
 
 // Drop admin-only entries for everyone else.

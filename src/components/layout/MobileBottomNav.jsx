@@ -2,11 +2,11 @@ import { Link } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { cn } from '@/lib/utils';
 import NavSheet from '@/components/layout/NavSheet';
-import { PRIMARY_TABS, MOBILE_PROFILE_GROUPS, visibleGroups } from '@/lib/navigationConfig';
+import { NAV_BAR, visibleGroups } from '@/lib/navigationConfig';
 
-// Mobile bar: the same five destinations as the desktop header, read from the
-// shared navigation config. Tabs with a menu open a bottom sheet; the rest
-// navigate straight through.
+// Mobile bar: the same four buttons as the desktop header, read from the shared
+// navigation config. Home, Explore and Nexa go straight to their pages; More
+// opens a bottom sheet with the full list.
 export default function MobileBottomNav({ activeTab, location, user }) {
   const [openSheet, setOpenSheet] = useState(null);
 
@@ -15,15 +15,14 @@ export default function MobileBottomNav({ activeTab, location, user }) {
     setOpenSheet(null);
   }, [location.pathname]);
 
-  const sheetTab = openSheet ? PRIMARY_TABS.find(tab => tab.path === openSheet) : null;
-  const sheetGroups = sheetTab ? visibleGroups(sheetTab.groups || MOBILE_PROFILE_GROUPS, user) : [];
-  const sheetTitle = openSheet === '/profile' ? 'Profile and more' : sheetTab?.label || '';
+  const sheetTab = openSheet ? NAV_BAR.find(tab => tab.path === openSheet) : null;
+  const sheetGroups = sheetTab ? visibleGroups(sheetTab.groups || [], user) : [];
 
   return (
     <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 safe-area-bottom select-none">
       <NavSheet
         open={!!sheetTab}
-        title={sheetTitle}
+        title={sheetTab?.label || 'More'}
         groups={sheetGroups}
         pathname={location.pathname}
         onClose={() => setOpenSheet(null)}
@@ -31,10 +30,9 @@ export default function MobileBottomNav({ activeTab, location, user }) {
 
       <nav className="bg-card/90 backdrop-blur-xl border-t border-border/50">
         <div className="flex items-center justify-around gap-0.5 px-1.5 py-1">
-          {PRIMARY_TABS.map(item => {
+          {NAV_BAR.map(item => {
             const isActive = activeTab === item.path;
             const isOpen = openSheet === item.path;
-            const opensSheet = !!item.groups || !!item.sheet;
             const tabClass = cn(
               "nav-pulse-btn flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-medium transition-colors",
               isActive || isOpen ? "text-primary" : "text-muted-foreground"
@@ -46,7 +44,7 @@ export default function MobileBottomNav({ activeTab, location, user }) {
               </>
             );
 
-            if (opensSheet) {
+            if (item.groups) {
               return (
                 <button
                   key={item.path}

@@ -15,6 +15,7 @@ import Onboarding from './pages/Onboarding';
 import Dashboard from './pages/Dashboard';
 import Services from './pages/Services';
 import Explore from './pages/Explore';
+import ExploreGroup from './pages/ExploreGroup';
 import Work from './pages/Work';
 import Resources from './pages/Resources';
 import NationalDirectory from './pages/NationalDirectory';
@@ -103,6 +104,7 @@ const AuthenticatedApp = () => {
         {/* Publicly browseable without sign-in */}
         <Route path="/" element={<Home />} />
         <Route path="/explore" element={<Explore />} />
+        <Route path="/explore/:group" element={<ExploreGroup />} />
         <Route path="/work" element={<Work />} />
         <Route path="/career-support" element={<CareerSupport />} />
         <Route path="/workplace-rights" element={<WorkplaceRights />} />
