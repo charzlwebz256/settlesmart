@@ -280,7 +280,7 @@ export default function SmartMap({
         if (cancelled || !container) return;
         const tiles = container.querySelectorAll('img[src*="maps/vt"]');
         if (tiles.length === 0) setFailure((current) => current || 'load-failed');
-      }, 3500);
+      }, 1800);
     };
 
     build();

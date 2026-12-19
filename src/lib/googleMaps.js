@@ -60,6 +60,11 @@ async function waitForMaps(timeoutMs = 8000) {
 }
 
 export function loadGoogleMaps() {
+  // A key Google already refused stays refused for the rest of the session. The
+  // namespace can still be on the page, so returning it here would rebuild a map
+  // that only paints Google's own "This page didn't load Google Maps correctly"
+  // panel over the rider's journey.
+  if (authFailed) return Promise.reject(new Error('auth-failed'));
   if (typeof window !== 'undefined' && window.google?.maps?.Map) {
     return Promise.resolve(window.google.maps);
   }
