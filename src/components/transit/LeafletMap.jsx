@@ -120,7 +120,7 @@ export default function LeafletMap({
     layer.on('tileerror', () => {
       tileRef.current.errors += 1;
       if (tileRef.current.loaded > 0) return;
-      if (tileRef.current.errors < 3) return;
+      if (tileRef.current.errors < 2) return;
       if (index + 1 < sets.length) mountTiles(map, index + 1);
       else setTilesBlocked(true);
     });
@@ -297,7 +297,13 @@ export default function LeafletMap({
 
   return (
     <div className="absolute inset-0 z-[1]">
-      <div ref={hostRef} className="h-full w-full bg-muted" aria-label="Transit map" />
+      {/* A refused tile is hidden rather than shown as a broken image, so the
+          rider keeps a clean canvas with their route, stops and buses on it. */}
+      <div
+        ref={hostRef}
+        className={cn('h-full w-full bg-muted', tilesBlocked && '[&_.leaflet-tile]:opacity-0')}
+        aria-label="Transit map"
+      />
 
       <div className="pointer-events-none absolute inset-x-0 top-0 z-[500] flex flex-col items-center gap-1.5 p-2">
         <span className="rounded-full border border-border/60 bg-card/95 px-3 py-1 text-[10px] font-semibold text-muted-foreground shadow backdrop-blur">
