@@ -16,6 +16,7 @@ import DirectionArrow from '@/components/transit/DirectionArrow';
 import OsmMap from '@/components/transit/OsmMap';
 import { busKey, isDim, shortLabel } from '@/lib/etsLive';
 import { metersBetween, pathLength, pointAlong, roadPath } from '@/lib/busMotion';
+import { isValidLatLng, validPath } from '@/lib/mapGuards';
 
 const MAP_TYPES = [
   { id: 'roadmap', label: 'Map', icon: MapIcon },
@@ -362,48 +363,54 @@ export default function SmartMap({
   }, [ready, userPosition?.lat, userPosition?.lng, startCoords?.join(','), centred]);
 
   // Start, destination, transit stops and bus stations. Every pin answers a tap
-  // with its own details, so the map itself is a way to explore.
+  // with its own details, so the map itself is a way to explore. A record whose
+  // coordinate is missing or impossible is skipped, never drawn.
   useEffect(() => {
     if (!ready || !mapRef.current) return;
-    const maps = mapsRef.current;
-    const map = mapRef.current;
-    overlays.current.points.forEach((marker) => marker.setMap(null));
-    const points = [];
+    try {
+      const maps = mapsRef.current;
+      const map = mapRef.current;
+      overlays.current.points.forEach((marker) => marker.setMap(null));
+      const points = [];
 
-    if (startCoords) {
-      const marker = new maps.Marker({ map, position: { lat: startCoords[0], lng: startCoords[1] }, icon: pinIcon(maps, '#2563eb'), title: 'Start' });
-      marker.addListener('click', () => handlers.current.onPinSelect?.({ type: 'start', name: 'Starting point', lat: startCoords[0], lng: startCoords[1] }));
-      points.push(marker);
-    }
-    if (endCoords) {
-      const marker = new maps.Marker({ map, position: { lat: endCoords[0], lng: endCoords[1] }, icon: pinIcon(maps, '#ef4444'), title: 'Destination' });
-      marker.addListener('click', () => handlers.current.onPinSelect?.({ type: 'destination', name: 'Your destination', lat: endCoords[0], lng: endCoords[1] }));
-      points.push(marker);
-    }
+      if (startCoords && isValidLatLng(startCoords[0], startCoords[1])) {
+        const marker = new maps.Marker({ map, position: { lat: startCoords[0], lng: startCoords[1] }, icon: pinIcon(maps, '#2563eb'), title: 'Start' });
+        marker.addListener('click', () => handlers.current.onPinSelect?.({ type: 'start', name: 'Starting point', lat: startCoords[0], lng: startCoords[1] }));
+        points.push(marker);
+      }
+      if (endCoords && isValidLatLng(endCoords[0], endCoords[1])) {
+        const marker = new maps.Marker({ map, position: { lat: endCoords[0], lng: endCoords[1] }, icon: pinIcon(maps, '#ef4444'), title: 'Destination' });
+        marker.addListener('click', () => handlers.current.onPinSelect?.({ type: 'destination', name: 'Your destination', lat: endCoords[0], lng: endCoords[1] }));
+        points.push(marker);
+      }
 
-    // The nearby list is only drawn when the full network layer is not in use.
-    if (showStops && indexStops.length === 0) {
-      nearbyStops
-        .filter((stop) => Number.isFinite(stop.lat) && Number.isFinite(stop.lng))
-        .slice(0, 80)
-        .forEach((stop) => {
-          const marker = new maps.Marker({ map, position: { lat: stop.lat, lng: stop.lng }, icon: stopIcon(maps), title: stop.name });
-          marker.addListener('click', () => {
-            handlers.current.onPinSelect?.({ type: 'stop', name: stop.name, lat: stop.lat, lng: stop.lng, stop });
+      // The nearby list is only drawn when the full network layer is not in use.
+      if (showStops && indexStops.length === 0) {
+        nearbyStops
+          .filter((stop) => isValidLatLng(stop?.lat, stop?.lng))
+          .slice(0, 80)
+          .forEach((stop) => {
+            const marker = new maps.Marker({ map, position: { lat: stop.lat, lng: stop.lng }, icon: stopIcon(maps), title: stop.name });
+            marker.addListener('click', () => {
+              handlers.current.onPinSelect?.({ type: 'stop', name: stop.name, lat: stop.lat, lng: stop.lng, stop });
+            });
+            points.push(marker);
           });
+      }
+
+      busStations
+        .filter((station) => isValidLatLng(station?.lat, station?.lng))
+        .forEach((station) => {
+          const marker = new maps.Marker({ map, position: { lat: station.lat, lng: station.lng }, icon: pinIcon(maps, '#f59e0b'), title: station.name });
+          marker.addListener('click', () => handlers.current.onPinSelect?.({ type: 'station', name: station.name, lat: station.lat, lng: station.lng }));
           points.push(marker);
         });
+
+      overlays.current.points = points;
+    } catch (_error) {
+      // One unusable pin must not unmount the map.
+      console.warn('Transit map: a pin could not be drawn and was skipped.');
     }
-
-    busStations
-      .filter((station) => Number.isFinite(station.lat) && Number.isFinite(station.lng))
-      .forEach((station) => {
-        const marker = new maps.Marker({ map, position: { lat: station.lat, lng: station.lng }, icon: pinIcon(maps, '#f59e0b'), title: station.name });
-        marker.addListener('click', () => handlers.current.onPinSelect?.({ type: 'station', name: station.name, lat: station.lat, lng: station.lng }));
-        points.push(marker);
-      });
-
-    overlays.current.points = points;
   }, [ready, startCoords?.join(','), endCoords?.join(','), showStops, nearbyStops, busStations, indexStops.length]);
 
   // The bus glyph is redrawn only when its route colour, faded state or heading
@@ -521,73 +528,86 @@ export default function SmartMap({
   };
 
   // Live Edmonton buses: one marker per vehicle, moving along its own road, and
-  // removed as soon as the feed stops reporting it.
+  // removed as soon as the feed stops reporting it. A report without a real
+  // position is counted and skipped; the rest of the fleet keeps moving.
   useEffect(() => {
     if (!ready || !mapRef.current) return;
-    const maps = mapsRef.current;
-    const map = mapRef.current;
-    const now = Date.now();
-    const seen = new Set();
+    let skipped = 0;
+    try {
+      const maps = mapsRef.current;
+      const map = mapRef.current;
+      const now = Date.now();
+      const seen = new Set();
 
-    (liveVehicles || []).forEach((vehicle) => {
-      if (!Number.isFinite(vehicle?.latitude) || !Number.isFinite(vehicle?.longitude)) return;
-      const key = busKey(vehicle);
-      seen.add(key);
-      const dim = isDim(vehicle);
-      const color = vehicle?.route_color || '#0f766e';
-      const target = { lat: vehicle.latitude, lng: vehicle.longitude };
-      let marker = busMarkers.current.get(key);
-
-      if (!marker) {
-        const rotation = Number.isFinite(vehicle?.bearing)
-          ? (Math.round(vehicle.bearing / 10) * 10) % 360
-          : 0;
-        marker = new maps.Marker({
-          map,
-          position: target,
-          icon: busGlyphIcon(maps, busIcons.current, color, dim, rotation),
-          zIndex: dim ? 40 : 60,
-          title: shortLabel(vehicle),
-        });
-        marker.addListener('click', () => handlers.current.onVehicleSelect?.(marker.currentVehicle));
-        busMarkers.current.set(key, marker);
-        busMotion.current.set(key, {
-          marker,
-          path: null,
-          length: 0,
-          startedAt: now,
-          duration: 0,
-          rotation,
-          color,
-          dim,
-        });
-      } else {
-        marker.setZIndex(dim ? 40 : 60);
-        marker.setTitle(shortLabel(vehicle));
-        planBus(key, marker, target, vehicle, now);
-      }
-
-      const entry = busMotion.current.get(key);
-      if (entry) {
-        if (entry.dim !== dim || entry.color !== color) {
-          entry.dim = dim;
-          entry.color = color;
-          drawBus(marker, entry);
+      (liveVehicles || []).forEach((vehicle) => {
+        if (!isValidLatLng(vehicle?.latitude, vehicle?.longitude)) {
+          skipped += 1;
+          return;
         }
-        entry.vehicle = vehicle;
+        const key = busKey(vehicle);
+        seen.add(key);
+        const dim = isDim(vehicle);
+        const color = vehicle?.route_color || '#0f766e';
+        const target = { lat: vehicle.latitude, lng: vehicle.longitude };
+        let marker = busMarkers.current.get(key);
+
+        if (!marker) {
+          const rotation = Number.isFinite(vehicle?.bearing)
+            ? (Math.round(vehicle.bearing / 10) * 10) % 360
+            : 0;
+          marker = new maps.Marker({
+            map,
+            position: target,
+            icon: busGlyphIcon(maps, busIcons.current, color, dim, rotation),
+            zIndex: dim ? 40 : 60,
+            title: shortLabel(vehicle),
+          });
+          marker.addListener('click', () => handlers.current.onVehicleSelect?.(marker.currentVehicle));
+          busMarkers.current.set(key, marker);
+          busMotion.current.set(key, {
+            marker,
+            path: null,
+            length: 0,
+            startedAt: now,
+            duration: 0,
+            rotation,
+            color,
+            dim,
+          });
+        } else {
+          marker.setZIndex(dim ? 40 : 60);
+          marker.setTitle(shortLabel(vehicle));
+          planBus(key, marker, target, vehicle, now);
+        }
+
+        const entry = busMotion.current.get(key);
+        if (entry) {
+          if (entry.dim !== dim || entry.color !== color) {
+            entry.dim = dim;
+            entry.color = color;
+            drawBus(marker, entry);
+          }
+          entry.vehicle = vehicle;
+        }
+        marker.currentVehicle = vehicle;
+      });
+
+      busMarkers.current.forEach((marker, key) => {
+        if (seen.has(key)) return;
+        marker.setMap(null);
+        busMarkers.current.delete(key);
+        busMotion.current.delete(key);
+      });
+
+      if (!busFrame.current && busMotion.current.size) {
+        busFrame.current = requestAnimationFrame(busTick);
       }
-      marker.currentVehicle = vehicle;
-    });
-
-    busMarkers.current.forEach((marker, key) => {
-      if (seen.has(key)) return;
-      marker.setMap(null);
-      busMarkers.current.delete(key);
-      busMotion.current.delete(key);
-    });
-
-    if (!busFrame.current && busMotion.current.size) {
-      busFrame.current = requestAnimationFrame(busTick);
+    } catch (_error) {
+      // A bus that cannot be placed leaves every other marker untouched.
+      skipped += 1;
+    }
+    if (skipped > 0) {
+      console.warn(`Transit map: skipped ${skipped} bus report(s) without a usable position.`);
     }
   }, [ready, liveVehicles, busShapes]);
 
@@ -595,70 +615,83 @@ export default function SmartMap({
   // holds thousands of points without thousands of overlays.
   useEffect(() => {
     if (!ready || !mapRef.current) return;
-    if (stopsLayer.current) {
-      stopsLayer.current.setMap(null);
-      stopsLayer.current = null;
-    }
-    if (!showStops || !indexStops.length) return;
+    try {
+      if (stopsLayer.current) {
+        stopsLayer.current.setMap(null);
+        stopsLayer.current = null;
+      }
+      if (!showStops || !indexStops.length) return;
 
-    const maps = mapsRef.current;
-    const layer = new maps.Data({ map: mapRef.current });
-    layer.addGeoJson({
-      type: 'FeatureCollection',
-      features: indexStops
-        .filter((stop) => Number.isFinite(stop.lat) && Number.isFinite(stop.lng))
+      const maps = mapsRef.current;
+      const features = indexStops
+        .filter((stop) => isValidLatLng(stop?.lat, stop?.lng))
         .map((stop) => ({
           type: 'Feature',
           geometry: { type: 'Point', coordinates: [stop.lng, stop.lat] },
           properties: { name: stop.name || 'Transit stop' },
-        })),
-    });
-    layer.setStyle({
-      icon: {
-        path: maps.SymbolPath.CIRCLE,
-        scale: 3,
-        fillColor: '#0ea5e9',
-        fillOpacity: 0.9,
-        strokeColor: '#ffffff',
-        strokeWeight: 1,
-      },
-    });
-    layer.addListener('click', (event) => {
-      const point = event.feature.getGeometry().get();
-      handlers.current.onPinSelect?.({
-        type: 'stop',
-        name: event.feature.getProperty('name') || 'Transit stop',
-        lat: point.lat(),
-        lng: point.lng(),
+        }));
+      if (!features.length) return;
+
+      const layer = new maps.Data({ map: mapRef.current });
+      layer.addGeoJson({ type: 'FeatureCollection', features });
+      layer.setStyle({
+        icon: {
+          path: maps.SymbolPath.CIRCLE,
+          scale: 3,
+          fillColor: '#0ea5e9',
+          fillOpacity: 0.9,
+          strokeColor: '#ffffff',
+          strokeWeight: 1,
+        },
       });
-    });
-    stopsLayer.current = layer;
+      layer.addListener('click', (event) => {
+        const point = event.feature.getGeometry().get();
+        handlers.current.onPinSelect?.({
+          type: 'stop',
+          name: event.feature.getProperty('name') || 'Transit stop',
+          lat: point.lat(),
+          lng: point.lng(),
+        });
+      });
+      stopsLayer.current = layer;
+    } catch (_error) {
+      // Stops that cannot be drawn leave the map working, just without them.
+      console.warn('Transit map: the stops layer could not be drawn.');
+    }
   }, [ready, showStops, indexStops]);
 
   // A route chosen from an alert chip: its stop sequence, in order, framed in full.
+  // Bad points are dropped, not the whole pattern, and a pattern with fewer than
+  // two good points is not drawn at all.
   useEffect(() => {
     if (!ready || !mapRef.current) return;
-    if (routeShapeLine.current) {
-      routeShapeLine.current.setMap(null);
-      routeShapeLine.current = null;
-    }
-    if (!routeShape || routeShape.length < 2) return;
+    try {
+      if (routeShapeLine.current) {
+        routeShapeLine.current.setMap(null);
+        routeShapeLine.current = null;
+      }
+      const shape = validPath(routeShape);
+      if (shape.length < 2) return;
 
-    const maps = mapsRef.current;
-    const map = mapRef.current;
-    const path = routeShape.map(([lat, lng]) => ({ lat, lng }));
-    routeShapeLine.current = new maps.Polyline({
-      map,
-      path,
-      strokeColor: '#7c3aed',
-      strokeWeight: 5,
-      strokeOpacity: 0.9,
-      zIndex: 30,
-    });
-    const bounds = new maps.LatLngBounds();
-    path.forEach((point) => bounds.extend(point));
-    map.fitBounds(bounds, fitPadding());
-    setCentred(true);
+      const maps = mapsRef.current;
+      const map = mapRef.current;
+      const path = shape.map(([lat, lng]) => ({ lat, lng }));
+      routeShapeLine.current = new maps.Polyline({
+        map,
+        path,
+        strokeColor: '#7c3aed',
+        strokeWeight: 5,
+        strokeOpacity: 0.9,
+        zIndex: 30,
+      });
+      const bounds = new maps.LatLngBounds();
+      path.forEach((point) => bounds.extend(point));
+      map.fitBounds(bounds, fitPadding());
+      setCentred(true);
+    } catch (_error) {
+      // A pattern that cannot be drawn leaves the view where it was.
+      console.warn('Transit map: a route pattern could not be drawn.');
+    }
   }, [ready, routeShape]);
 
   // A city chosen from the sidebar moves the map there, and the view stays put
@@ -671,60 +704,69 @@ export default function SmartMap({
     setCentred(true);
   }, [ready, focus?.id]);
 
-  // Planned journey: every leg in its own style, its stops, framed in full.
+  // Planned journey: every leg in its own style, its stops, framed in full. A leg
+  // keeps only its usable points, and is dropped when fewer than two remain.
   useEffect(() => {
     if (!ready || !mapRef.current) return;
-    const maps = mapsRef.current;
-    const map = mapRef.current;
+    try {
+      const maps = mapsRef.current;
+      const map = mapRef.current;
 
-    overlays.current.route?.setMap(null);
-    overlays.current.route = null;
-    (overlays.current.routeLines || []).forEach((line) => line.setMap(null));
-    (overlays.current.routeStops || []).forEach((marker) => marker.setMap(null));
-    overlays.current.routeLines = [];
-    overlays.current.routeStops = [];
+      overlays.current.route?.setMap(null);
+      overlays.current.route = null;
+      (overlays.current.routeLines || []).forEach((line) => line.setMap(null));
+      (overlays.current.routeStops || []).forEach((marker) => marker.setMap(null));
+      overlays.current.routeLines = [];
+      overlays.current.routeStops = [];
 
-    const bounds = new maps.LatLngBounds();
-    const legs = (routeLegs || []).filter((leg) => Array.isArray(leg.path) && leg.path.length > 1);
+      const bounds = new maps.LatLngBounds();
+      const legs = (routeLegs || [])
+        .map((leg) => ({ leg, path: validPath(leg?.path) }))
+        .filter((entry) => entry.path.length > 1);
 
-    if (legs.length > 0) {
-      legs.forEach((leg) => {
-        const walking = leg.kind === 'walk' || leg.kind === 'bike';
-        const path = leg.path.map(([lat, lng]) => ({ lat, lng }));
-        path.forEach((point) => bounds.extend(point));
+      if (legs.length > 0) {
+        legs.forEach(({ leg, path: points }) => {
+          const walking = leg.kind === 'walk' || leg.kind === 'bike';
+          const path = points.map(([lat, lng]) => ({ lat, lng }));
+          path.forEach((point) => bounds.extend(point));
 
-        overlays.current.routeLines.push(
-          new maps.Polyline({
-            map,
-            path,
-            strokeColor: walking ? '#5f6368' : leg.color || '#1a73e8',
-            strokeOpacity: walking ? 0 : 0.95,
-            strokeWeight: walking ? 4 : 6,
-            zIndex: walking ? 1 : 2,
-            icons: walking
-              ? [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: 0.9, strokeColor: '#5f6368', scale: 3 }, offset: '0', repeat: '12px' }]
-              : [],
-          })
-        );
-
-        if (walking) return;
-        (leg.intermediate_stops || []).slice(0, 40).forEach((stop) => {
-          if (!Number.isFinite(stop.lat) || !Number.isFinite(stop.lng)) return;
-          overlays.current.routeStops.push(
-            new maps.Marker({ map, position: { lat: stop.lat, lng: stop.lng }, icon: stopIcon(maps), title: stop.name, zIndex: 3 })
+          overlays.current.routeLines.push(
+            new maps.Polyline({
+              map,
+              path,
+              strokeColor: walking ? '#5f6368' : leg.color || '#1a73e8',
+              strokeOpacity: walking ? 0 : 0.95,
+              strokeWeight: walking ? 4 : 6,
+              zIndex: walking ? 1 : 2,
+              icons: walking
+                ? [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: 0.9, strokeColor: '#5f6368', scale: 3 }, offset: '0', repeat: '12px' }]
+                : [],
+            })
           );
+
+          if (walking) return;
+          (leg.intermediate_stops || []).slice(0, 40).forEach((stop) => {
+            if (!isValidLatLng(stop?.lat, stop?.lng)) return;
+            overlays.current.routeStops.push(
+              new maps.Marker({ map, position: { lat: stop.lat, lng: stop.lng }, icon: stopIcon(maps), title: stop.name, zIndex: 3 })
+            );
+          });
         });
-      });
 
+        map.fitBounds(bounds, fitPadding());
+        return;
+      }
+
+      const plainPath = validPath(routePath);
+      if (plainPath.length < 2) return;
+      const path = plainPath.map(([lat, lng]) => ({ lat, lng }));
+      overlays.current.route = new maps.Polyline({ map, path, strokeColor: '#2563eb', strokeWeight: 5, strokeOpacity: 0.9 });
+      path.forEach((point) => bounds.extend(point));
       map.fitBounds(bounds, fitPadding());
-      return;
+    } catch (_error) {
+      // A journey that cannot be drawn leaves the map and the sheet working.
+      console.warn('Transit map: the journey line could not be drawn.');
     }
-
-    if (!routePath || routePath.length < 2) return;
-    const path = routePath.map(([lat, lng]) => ({ lat, lng }));
-    overlays.current.route = new maps.Polyline({ map, path, strokeColor: '#2563eb', strokeWeight: 5, strokeOpacity: 0.9 });
-    path.forEach((point) => bounds.extend(point));
-    map.fitBounds(bounds, fitPadding());
   }, [ready, routeLegs, routePath]);
 
   // Starting navigation frames the rider up close and switches follow on.

@@ -19,6 +19,7 @@ import useVoiceGuidance from '@/hooks/useVoiceGuidance';
 import { useNearbyStops } from '@/hooks/useNearbyStops';
 import { useLocation_ } from '@/lib/LocationContext';
 import { accuracyBand, distanceMeters } from '@/lib/geo';
+import { isValidLatLng } from '@/lib/mapGuards';
 import { buildTrack, buildGuidance } from '@/lib/navigation';
 import { formatMinutes } from '@/lib/duration';
 import EtsLiveStrip from '@/components/transit/EtsLiveStrip';
@@ -703,7 +704,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   // Both ends' closest stops share the map, nearest to the rider first, so the
   // closest options are the ones that get drawn when the list is capped.
   const mapStops = useMemo(() => {
-    const all = [...destStops, ...stops].filter((stop) => Number.isFinite(stop.lat) && Number.isFinite(stop.lng));
+    const all = [...destStops, ...stops].filter((stop) => isValidLatLng(stop?.lat, stop?.lng));
     if (!position) return all;
     return all.sort(
       (a, b) =>

@@ -14,9 +14,27 @@ import 'leaflet/dist/leaflet.css';
 import { Bus, Loader2, LocateFixed } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { busKey } from '@/lib/etsLive';
+import { isValidLatLng, isValidPoint, validPath } from '@/lib/mapGuards';
 
 const FALLBACK_CENTER = [53.5461, -113.4938];
 const SAFE_BOTTOM = 'calc(1rem + env(safe-area-inset-bottom))';
+
+// The tile template is fixed here, so a bad setting can only leave the plain
+// background instead of throwing inside the map.
+const TILE_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+const TILE_SUBDOMAINS = ['a', 'b', 'c'];
+const TILE_ATTRIBUTION =
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+
+function tileLayerProps() {
+  try {
+    if (typeof TILE_URL !== 'string' || !TILE_URL.includes('{z}')) return null;
+    if (!Array.isArray(TILE_SUBDOMAINS) || TILE_SUBDOMAINS.length === 0) return null;
+    return { url: TILE_URL, subdomains: TILE_SUBDOMAINS, attribution: TILE_ATTRIBUTION };
+  } catch (_error) {
+    return null;
+  }
+}
 
 // Route colours and labels come from the open-data feed, so nothing from it is
 // written into the page as markup.
@@ -88,12 +106,19 @@ function MapSync({
     map.setView([focus.lat, focus.lng], focus.zoom || 13);
   }, [focus?.id]); // eslint-disable-line
 
-  // A planned journey is framed in full, every leg included.
+  // A planned journey is framed in full, every leg included. A shape with bad
+  // points keeps only its usable ones; a bad shape leaves the view alone.
   useEffect(() => {
-    const legs = (routeLegs || []).filter((leg) => Array.isArray(leg?.path) && leg.path.length > 1);
-    const path = legs.length ? legs.flatMap((leg) => leg.path) : routePath || [];
-    if (path.length < 2) return;
-    map.fitBounds(L.latLngBounds(path), { padding: [40, 40] });
+    try {
+      const legs = (routeLegs || [])
+        .map((leg) => validPath(leg?.path))
+        .filter((path) => path.length > 1);
+      const path = legs.length ? legs.flatMap((points) => points) : validPath(routePath);
+      if (path.length < 2) return;
+      map.fitBounds(L.latLngBounds(path), { padding: [40, 40] });
+    } catch (_error) {
+      console.warn('Transit map: a route shape could not be framed.');
+    }
   }, [routeLegs, routePath]);
 
   useEffect(() => {
@@ -101,9 +126,9 @@ function MapSync({
     const bus = followBusKey
       ? (liveVehicles || []).find((vehicle) => busKey(vehicle) === followBusKey)
       : null;
-    const at = bus
+    const at = isValidLatLng(bus?.latitude, bus?.longitude)
       ? [bus.latitude, bus.longitude]
-      : userPosition
+      : isValidPoint(userPosition)
         ? [userPosition.lat, userPosition.lng]
         : null;
     if (at) map.panTo(at);
@@ -140,32 +165,45 @@ export default function OsmMap({
   tracking,
   followBusKey,
 }) {
-  const center = userPosition
+  const center = isValidPoint(userPosition)
     ? [userPosition.lat, userPosition.lng]
-    : startCoords || FALLBACK_CENTER;
+    : Array.isArray(startCoords) && isValidLatLng(startCoords[0], startCoords[1])
+      ? startCoords
+      : FALLBACK_CENTER;
+  const tiles = tileLayerProps();
 
   const userIcon = useMemo(() => dotIcon('#2563eb', 18), []);
   const startIcon = useMemo(() => dotIcon('#2563eb', 14), []);
   const endIcon = useMemo(() => dotIcon('#ef4444', 14), []);
 
-  const buses = useMemo(
-    () =>
-      (liveVehicles || [])
-        .filter((vehicle) => Number.isFinite(vehicle?.latitude) && Number.isFinite(vehicle?.longitude))
-        .slice(0, 150),
-    [liveVehicles]
-  );
+  const buses = useMemo(() => {
+    try {
+      return (liveVehicles || [])
+        .filter((vehicle) => isValidLatLng(vehicle?.latitude, vehicle?.longitude))
+        .slice(0, 150);
+    } catch (_error) {
+      return [];
+    }
+  }, [liveVehicles]);
 
   // The nearby list is always useful; the whole network only while the stops
   // toggle pins it on.
   const stops = useMemo(() => {
-    const list = showStops
-      ? [...nearbyStops.slice(0, 120), ...indexStops.slice(0, 800)]
-      : nearbyStops.slice(0, 80);
-    return list.filter((stop) => Number.isFinite(stop?.lat) && Number.isFinite(stop?.lng));
+    try {
+      const list = showStops
+        ? [...(nearbyStops || []).slice(0, 120), ...(indexStops || []).slice(0, 800)]
+        : (nearbyStops || []).slice(0, 80);
+      return list.filter((stop) => isValidLatLng(stop?.lat, stop?.lng));
+    } catch (_error) {
+      return [];
+    }
   }, [showStops, nearbyStops, indexStops]);
 
-  const legs = (routeLegs || []).filter((leg) => Array.isArray(leg?.path) && leg.path.length > 1);
+  // Each leg keeps only its usable points, and is dropped when fewer than two remain.
+  const legs = (routeLegs || [])
+    .map((leg) => ({ ...leg, path: validPath(leg?.path) }))
+    .filter((leg) => leg.path.length > 1);
+  const plainPath = validPath(routePath);
   const radius = Number.isFinite(accuracy) ? Math.max(accuracy, 5) : 0;
 
   return (
@@ -176,10 +214,7 @@ export default function OsmMap({
         zoomControl={false}
         className="absolute inset-0 h-full w-full"
       >
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        />
+        {tiles && <TileLayer {...tiles} />}
 
         {legs.map((leg, index) => {
           const walking = leg.kind === 'walk' || leg.kind === 'bike';
@@ -197,9 +232,9 @@ export default function OsmMap({
           );
         })}
 
-        {!legs.length && routePath.length > 1 && (
+        {!legs.length && plainPath.length > 1 && (
           <Polyline
-            positions={routePath}
+            positions={plainPath}
             pathOptions={{ color: '#2563eb', weight: 5, opacity: 0.9 }}
           />
         )}

@@ -1,5 +1,6 @@
 import { Bus, Footprints, Loader2, MapPin } from 'lucide-react';
 import { distanceMeters, formatDistance } from '@/lib/geo';
+import { isValidLatLng } from '@/lib/mapGuards';
 
 // The stops closest to one point (the rider or the destination), closest first,
 // each with the routes that actually serve it.
@@ -15,7 +16,7 @@ export default function NearbyTransitPanel({
 }) {
   const ranked = center
     ? stops
-        .filter((stop) => Number.isFinite(stop.lat) && Number.isFinite(stop.lng))
+        .filter((stop) => isValidLatLng(stop?.lat, stop?.lng))
         .map((stop) => ({ ...stop, meters: distanceMeters(center, { lat: stop.lat, lng: stop.lng }) }))
         .sort((a, b) => a.meters - b.meters)
         .slice(0, limit)
