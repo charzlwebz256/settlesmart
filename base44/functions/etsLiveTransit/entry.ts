@@ -230,14 +230,35 @@ export default async function (req) {
 
     // The stops, a route shape, a stop search and a planned journey all come from
     // the daily schedule index, fetched only when the rider asks for them.
-    if (action === 'stops' || action === 'route' || action === 'search_stops' || action === 'journey') {
+    if (
+      action === 'stops' ||
+      action === 'route' ||
+      action === 'busShapes' ||
+      action === 'search_stops' ||
+      action === 'journey'
+    ) {
       const loaded = await loadIndex(base44);
       if (!loaded?.index) {
         if (action === 'journey') return Response.json({ ready: false, options: [] });
         if (action === 'search_stops') return Response.json({ stops: [] });
+        if (action === 'busShapes') return Response.json({ shapes: {} });
         return Response.json(action === 'stops' ? { stops: [] } : { shape: [] });
       }
       if (action === 'stops') return Response.json({ stops: stopsList(loaded.index) });
+
+      // The road each live bus is driving, so its marker follows the street
+      // instead of cutting across a block between two GPS reports.
+      if (action === 'busShapes') {
+        const keys = Array.isArray(body?.routes) ? body.routes.slice(0, 60) : [];
+        const shapes = {};
+        keys.forEach((raw) => {
+          const [routeId, dir] = String(raw || '').split('|');
+          if (!routeId) return;
+          const shape = shapeFor(loaded.index, routeId, dir);
+          if (Array.isArray(shape) && shape.length > 1) shapes[`${routeId}|${dir}`] = shape;
+        });
+        return Response.json({ shapes });
+      }
 
       if (action === 'search_stops') {
         return Response.json({ stops: searchStops(loaded.index, body?.q, 8) });
@@ -258,7 +279,10 @@ export default async function (req) {
 
       const routeId = String(body?.route_id || '').trim();
       if (!routeId) return Response.json({ error: 'route_id is required' }, { status: 400 });
-      return Response.json({ route_id: routeId, shape: shapeFor(loaded.index, routeId) });
+      return Response.json({
+        route_id: routeId,
+        shape: shapeFor(loaded.index, routeId, body?.direction),
+      });
     }
 
     return Response.json(await snapshot(base44));

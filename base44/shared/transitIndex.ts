@@ -14,6 +14,10 @@ export const INDEX_TTL_MS = 24 * 60 * 60 * 1000;
 
 const MAX_STOP_NAME = 60;
 const INFLATE_STEP = 1 << 20;
+// Road geometry is thinned to one point every 20 m, which keeps a bus's path
+// smooth along the road while the whole network's shapes stay small.
+const SHAPE_MIN_GAP_M = 20;
+const MAX_SHAPE_POINTS = 600;
 
 // The feed host rejects a plain fetch, so the request looks like a browser.
 const USER_AGENT =
@@ -29,6 +33,7 @@ export const EDMONTON_AREA = [53.25, 53.72, -113.94, -113.2];
 let memory = null;
 
 const round6 = (value) => Math.round(value * 1e6) / 1e6;
+const round5 = (value) => Math.round(value * 1e5) / 1e5;
 const round4 = (value) => Math.round(value * 1e4) / 1e4;
 
 // GTFS writes times as HH:MM:SS, and a trip that runs past midnight keeps
@@ -179,10 +184,16 @@ export async function buildIndex() {
   const patternHeads = new Map();
   // "route|direction" -> every trip's departure from its first stop.
   const departures = new Map();
+  // shape id -> its points as a flat [sequence, lat, lng, ...] list.
+  const shapePoints = new Map();
+  // "route|direction" -> how many trips run on each shape, so the pattern's
+  // commonest shape is the one drawn along the road.
+  const patternShapeVotes = new Map();
 
   let routeCols = null;
   let tripCols = null;
   let stopCols = null;
+  let shapeCols = null;
   let stTrip = -1;
   let stStop = -1;
   let stSeq = -1;
@@ -256,12 +267,24 @@ export async function buildIndex() {
           route: header.indexOf('route_id'),
           dir: header.indexOf('direction_id'),
           head: header.indexOf('trip_headsign'),
+          shape: header.indexOf('shape_id'),
         };
         return;
       }
       const row = splitCsv(line);
       const id = row[tripCols.id];
       if (!id) return;
+      // The shape a trip drives is what lets its bus be drawn along the road.
+      const shapeId = tripCols.shape >= 0 ? (row[tripCols.shape] || '').trim() : '';
+      if (shapeId) {
+        const key = `${row[tripCols.route] || ''}|${row[tripCols.dir] === '1' ? 1 : 0}`;
+        let votes = patternShapeVotes.get(key);
+        if (!votes) {
+          votes = new Map();
+          patternShapeVotes.set(key, votes);
+        }
+        votes.set(shapeId, (votes.get(shapeId) || 0) + 1);
+      }
       const headsign = (row[tripCols.head] || '').trim();
       let index = headIndex.get(headsign);
       if (index === undefined) {
@@ -289,6 +312,33 @@ export async function buildIndex() {
       const lon = Number(row[stopCols.lon]);
       if (!id || !Number.isFinite(lat) || !Number.isFinite(lon)) return;
       stops[id] = [(row[stopCols.name] || '').trim().slice(0, MAX_STOP_NAME), round6(lat), round6(lon)];
+    }),
+
+    'shapes.txt': makeSink((line) => {
+      if (!shapeCols) {
+        const header = splitCsv(line);
+        shapeCols = {
+          id: header.indexOf('shape_id'),
+          lat: header.indexOf('shape_pt_lat'),
+          lon: header.indexOf('shape_pt_lon'),
+          seq: header.indexOf('shape_pt_sequence'),
+        };
+        return;
+      }
+      // Only a few unquoted columns are read, so most rows skip the CSV parser.
+      const row = line.indexOf('"') === -1 ? line.split(',') : splitCsv(line);
+      const id = row[shapeCols.id];
+      if (!id) return;
+      const lat = Number(row[shapeCols.lat]);
+      const lon = Number(row[shapeCols.lon]);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+      let flat = shapePoints.get(id);
+      if (!flat) {
+        flat = [];
+        shapePoints.set(id, flat);
+      }
+      const seq = Number(row[shapeCols.seq]);
+      flat.push(Number.isFinite(seq) ? seq : flat.length / 3, round5(lat), round5(lon));
     }),
 
     'stop_times.txt': makeSink((line) => {
@@ -329,6 +379,7 @@ export async function buildIndex() {
   read('routes.txt');
   read('trips.txt');
   read('stops.txt');
+  read('shapes.txt');
   read('stop_times.txt');
   flushTrip();
 
@@ -374,6 +425,23 @@ export async function buildIndex() {
     patternHeadsigns[key] = name;
   });
 
+  // The road each route direction actually drives, thinned so the whole network
+  // fits in the index. A bus is drawn along this, never across a corner.
+  const patternShapes = {};
+  patternShapeVotes.forEach((votes, key) => {
+    let best = null;
+    let bestCount = -1;
+    votes.forEach((count, id) => {
+      if (count > bestCount) {
+        best = id;
+        bestCount = count;
+      }
+    });
+    const path = simplifyShape(shapePoints.get(best), MAX_SHAPE_POINTS);
+    if (path.length > 1) patternShapes[key] = path;
+  });
+  shapePoints.clear();
+
   let minLat = 90;
   let maxLat = -90;
   let minLng = 180;
@@ -397,6 +465,7 @@ export async function buildIndex() {
     durations: patternDurations,
     departures: patternDepartures,
     patternHeads: patternHeadsigns,
+    shapes: patternShapes,
     area,
   };
   const counts = {
@@ -404,6 +473,7 @@ export async function buildIndex() {
     stops: Object.keys(stops).length,
     trips: tripInfo.size,
     patterns: Object.keys(routeSequences).length,
+    shapes: Object.keys(patternShapes).length,
     departures: departureCount,
   };
   return { index, counts };
@@ -574,8 +644,63 @@ export function describeVehicle(index, tripCodes, vehicle) {
   };
 }
 
-// The stop positions of a route, in order, for drawing its shape.
-export function shapeFor(index, routeId) {
+// A shape's points, put in sequence order and thinned to one every 20 m, so a
+// route's road geometry stays small enough to travel with the index.
+function simplifyShape(flat, maxPoints) {
+  if (!flat || flat.length < 6) return [];
+  const count = Math.floor(flat.length / 3);
+  const order = new Array(count);
+  for (let i = 0; i < count; i += 1) order[i] = i;
+  order.sort((a, b) => flat[a * 3] - flat[b * 3]);
+
+  const kept = [];
+  let lastLat = null;
+  let lastLng = null;
+  for (const i of order) {
+    const lat = flat[i * 3 + 1];
+    const lng = flat[i * 3 + 2];
+    if (lastLat !== null) {
+      const dLat = ((lat - lastLat) * Math.PI) / 180;
+      const dLng = ((lng - lastLng) * Math.PI) / 180 * Math.cos((lat * Math.PI) / 180);
+      if (Math.sqrt(dLat * dLat + dLng * dLng) * 6371000 < SHAPE_MIN_GAP_M) continue;
+    }
+    kept.push([lat, lng]);
+    lastLat = lat;
+    lastLng = lng;
+  }
+
+  const tail = order[count - 1];
+  const tailLat = flat[tail * 3 + 1];
+  const tailLng = flat[tail * 3 + 2];
+  if (kept.length && (kept[kept.length - 1][0] !== tailLat || kept[kept.length - 1][1] !== tailLng)) {
+    kept.push([tailLat, tailLng]);
+  }
+  if (kept.length <= maxPoints) return kept;
+
+  const step = Math.ceil(kept.length / maxPoints);
+  const thinned = kept.filter((_, i) => i % step === 0);
+  const last = kept[kept.length - 1];
+  if (thinned[thinned.length - 1][0] !== last[0] || thinned[thinned.length - 1][1] !== last[1]) thinned.push(last);
+  return thinned;
+}
+
+// The road positions of a route direction, in order, for drawing its shape.
+// Older builds carry no road geometry, so the stop sequence stands in.
+export function shapeFor(index, routeId, direction) {
+  const shapes = index?.shapes || {};
+  const wanted = direction === 0 || direction === '0' ? '0' : direction === 1 || direction === '1' ? '1' : null;
+  const exact = wanted ? shapes[`${routeId}|${wanted}`] : null;
+  if (exact && exact.length > 1) return exact;
+  const outboundShape = shapes[`${routeId}|0`];
+  const inboundShape = shapes[`${routeId}|1`];
+  const road =
+    outboundShape && inboundShape
+      ? outboundShape.length >= inboundShape.length
+        ? outboundShape
+        : inboundShape
+      : outboundShape || inboundShape;
+  if (road && road.length > 1) return road;
+
   const sequences = index?.routeStops || {};
   const outbound = sequences[`${routeId}|0`];
   const inbound = sequences[`${routeId}|1`];

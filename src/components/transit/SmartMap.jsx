@@ -15,6 +15,7 @@ import { loadGoogleMaps, onMapsAuthFailure } from '@/lib/googleMaps';
 import { bearingBetween, distanceMeters } from '@/lib/geo';
 import DirectionArrow from '@/components/transit/DirectionArrow';
 import { busKey, isDim, shortLabel } from '@/lib/etsLive';
+import { metersBetween, pathLength, pointAlong, roadPath } from '@/lib/busMotion';
 
 const MAP_TYPES = [
   { id: 'roadmap', label: 'Map', icon: MapIcon },
@@ -28,6 +29,13 @@ const SAFE_BOTTOM = 'calc(1rem + env(safe-area-inset-bottom))';
 // Stable empty layers, so the map is not rebuilt on every render.
 const NO_STOPS = [];
 const NO_SHAPE = [];
+const BUS_ICON_SIZE = 36;
+// A report that barely moved is a parked bus, not travel worth animating.
+const BUS_MIN_MOVE_M = 6;
+const BUS_ANIM_MIN_MS = 5000;
+const BUS_ANIM_MAX_MS = 32000;
+// Markers are redrawn at 30 frames a second, which is smooth and light.
+const BUS_FRAME_MS = 33;
 
 // Zoom tracks the reported accuracy: the tighter the fix, the closer the view.
 function zoomForAccuracy(accuracy) {
@@ -82,27 +90,26 @@ function stopIcon(maps) {
   );
 }
 
-// A live Edmonton bus: an arrow turned to the bearing it reports and filled with
-// its route colour, so direction and route read at a glance. A bus that has not
-// reported for 30 seconds is drawn faded instead.
-function busIconFor(maps, cache, vehicle, dim) {
-  const color = vehicle?.route_color || '#0f766e';
-  const bearing = Number.isFinite(vehicle?.bearing) ? vehicle.bearing : 0;
-  const bucket = (Math.round((((bearing % 360) + 360) % 360) / 5) * 5) % 360;
+// A live Edmonton bus seen from above: its route colour fills the body, white
+// windows read as a bus at a glance, and the whole glyph turns to the way it is
+// driving. A bus that has not reported for 30 seconds is drawn faded instead.
+function busGlyphIcon(maps, cache, color, dim, rotation) {
+  const bucket = (Math.round((((rotation % 360) + 360) % 360) / 10) * 10) % 360;
   const key = `${color}|${dim ? 1 : 0}|${bucket}`;
   const cached = cache.get(key);
   if (cached) return cached;
 
-  const icon = {
-    path: maps.SymbolPath.FORWARD_CLOSED_ARROW,
-    scale: dim ? 3.2 : 4.2,
-    fillColor: color,
-    fillOpacity: dim ? 0.4 : 1,
-    strokeColor: '#ffffff',
-    strokeWeight: dim ? 1 : 1.6,
-    rotation: bucket,
-    anchor: new maps.Point(0, 2),
-  };
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44">` +
+    `<g transform="rotate(${bucket} 22 22)" opacity="${dim ? 0.45 : 1}">` +
+    `<rect x="13.5" y="7.5" width="17" height="31" rx="6.5" fill="rgba(0,0,0,0.22)"/>` +
+    `<rect x="13.5" y="6" width="17" height="31" rx="6.5" fill="${color}" stroke="#ffffff" stroke-width="2.2"/>` +
+    `<rect x="16.5" y="9" width="11" height="6" rx="2" fill="#ffffff" opacity="0.95"/>` +
+    `<rect x="17.5" y="18.5" width="9" height="2.6" rx="1.3" fill="#ffffff" opacity="0.5"/>` +
+    `<rect x="17" y="29.5" width="10" height="4.5" rx="1.8" fill="#ffffff" opacity="0.8"/>` +
+    `</g></svg>`;
+
+  const icon = svgIcon(maps, svg, BUS_ICON_SIZE);
   cache.set(key, icon);
   return icon;
 }
@@ -120,6 +127,7 @@ export default function SmartMap({
   nearbyStops = [],
   busStations = [],
   liveVehicles = [],
+  busShapes = {},
   indexStops = NO_STOPS,
   routeShape = NO_SHAPE,
   showStops,
@@ -145,6 +153,10 @@ export default function SmartMap({
   // Live buses are moved, never redrawn, so a refresh does not make them blink.
   const busMarkers = useRef(new Map());
   const busIcons = useRef(new Map());
+  // What each bus is travelling along right now, and the frame loop that moves it.
+  const busMotion = useRef(new Map());
+  const busFrame = useRef(0);
+  const busLastFrame = useRef(0);
   // The stops layer and the drawn route shape.
   const stopsLayer = useRef(null);
   const routeShapeLine = useRef(null);
@@ -162,6 +174,15 @@ export default function SmartMap({
 
   // A rejected key or referrer would otherwise leave Google's own error panel on screen.
   useEffect(() => onMapsAuthFailure(() => setFailure('auth-failed')), []);
+
+  // The bus frame loop must stop with the map, or it keeps waking the device.
+  useEffect(
+    () => () => {
+      if (busFrame.current) cancelAnimationFrame(busFrame.current);
+      busFrame.current = 0;
+    },
+    []
+  );
 
   useEffect(() => {
     let alive = true;
@@ -194,8 +215,11 @@ export default function SmartMap({
   const retry = () => {
     if (containerRef.current) containerRef.current.innerHTML = '';
     overlays.current = { user: null, accuracy: null, route: null, routeLines: [], routeStops: [], points: [] };
+    if (busFrame.current) cancelAnimationFrame(busFrame.current);
+    busFrame.current = 0;
     busMarkers.current.clear();
     busIcons.current.clear();
+    busMotion.current.clear();
     stopsLayer.current = null;
     routeShapeLine.current = null;
     mapRef.current = null;
@@ -374,12 +398,94 @@ export default function SmartMap({
     overlays.current.points = points;
   }, [ready, startCoords?.join(','), endCoords?.join(','), showStops, nearbyStops, busStations, indexStops.length]);
 
-  // Live Edmonton buses: one marker per vehicle, turned to its bearing, moved on
-  // every refresh and removed as soon as the feed stops reporting it.
+  // The bus glyph is redrawn only when its route colour, faded state or heading
+  // changes, never on every frame.
+  const drawBus = (marker, entry) => {
+    const maps = mapsRef.current;
+    if (!maps || !marker || !entry) return;
+    marker.setIcon(busGlyphIcon(maps, busIcons.current, entry.color, entry.dim, entry.rotation));
+  };
+
+  // One frame loop for every bus: each one glides along the road between its last
+  // two GPS reports and turns as the road turns, so nothing jumps on a refresh.
+  const busTick = () => {
+    busFrame.current = 0;
+    const now = Date.now();
+    if (now - busLastFrame.current < BUS_FRAME_MS) {
+      busFrame.current = requestAnimationFrame(busTick);
+      return;
+    }
+    busLastFrame.current = now;
+
+    let moving = false;
+    busMotion.current.forEach((entry) => {
+      if (!entry.path) return;
+      const progress = Math.min(1, (now - entry.startedAt) / Math.max(1, entry.duration));
+      const point = pointAlong(entry.path, entry.length * progress);
+      if (!point) {
+        entry.path = null;
+        return;
+      }
+      entry.marker.setPosition({ lat: point.lat, lng: point.lng });
+      if (Number.isFinite(point.bearing)) {
+        const bucket = (Math.round(point.bearing / 10) * 10) % 360;
+        if (bucket !== entry.rotation) {
+          entry.rotation = bucket;
+          drawBus(entry.marker, entry);
+        }
+      }
+      if (progress < 1) moving = true;
+      else entry.path = null;
+    });
+
+    if (moving) busFrame.current = requestAnimationFrame(busTick);
+  };
+
+  // Where a bus has to travel next: along its route's road shape when one is
+  // known, otherwise a straight line, timed to arrive as the next report lands.
+  const planBus = (key, marker, target, vehicle, now) => {
+    const entry = busMotion.current.get(key);
+    if (!entry) return;
+    const position = marker.getPosition();
+    const from = { lat: position.lat(), lng: position.lng() };
+    const straight = metersBetween([from.lat, from.lng], [target.lat, target.lng]);
+    if (straight < BUS_MIN_MOVE_M) {
+      entry.path = null;
+      marker.setPosition(target);
+      return;
+    }
+
+    const direction = vehicle?.direction === '1' ? 1 : vehicle?.direction === '0' ? 0 : null;
+    const routeId = vehicle?.route_id;
+    const shape =
+      (routeId && busShapes[`${routeId}|${direction ?? 0}`]) ||
+      (routeId && busShapes[`${routeId}|${direction === 0 ? 1 : 0}`]) ||
+      null;
+    const path = roadPath(shape, from, target) || [
+      [from.lat, from.lng],
+      [target.lat, target.lng],
+    ];
+    const length = pathLength(path);
+    if (!(length > 0)) {
+      entry.path = null;
+      marker.setPosition(target);
+      return;
+    }
+
+    const speed = Number.isFinite(vehicle?.speed) && vehicle.speed > 1 ? vehicle.speed : 8;
+    entry.path = path;
+    entry.length = length;
+    entry.startedAt = now;
+    entry.duration = Math.min(BUS_ANIM_MAX_MS, Math.max(BUS_ANIM_MIN_MS, (length / speed) * 1000));
+  };
+
+  // Live Edmonton buses: one marker per vehicle, moving along its own road, and
+  // removed as soon as the feed stops reporting it.
   useEffect(() => {
     if (!ready || !mapRef.current) return;
     const maps = mapsRef.current;
     const map = mapRef.current;
+    const now = Date.now();
     const seen = new Set();
 
     (liveVehicles || []).forEach((vehicle) => {
@@ -387,24 +493,47 @@ export default function SmartMap({
       const key = busKey(vehicle);
       seen.add(key);
       const dim = isDim(vehicle);
-      const icon = busIconFor(maps, busIcons.current, vehicle, dim);
-      const title = shortLabel(vehicle);
+      const color = vehicle?.route_color || '#0f766e';
+      const target = { lat: vehicle.latitude, lng: vehicle.longitude };
       let marker = busMarkers.current.get(key);
+
       if (!marker) {
+        const rotation = Number.isFinite(vehicle?.bearing)
+          ? (Math.round(vehicle.bearing / 10) * 10) % 360
+          : 0;
         marker = new maps.Marker({
           map,
-          position: { lat: vehicle.latitude, lng: vehicle.longitude },
-          icon,
+          position: target,
+          icon: busGlyphIcon(maps, busIcons.current, color, dim, rotation),
           zIndex: dim ? 40 : 60,
-          title,
+          title: shortLabel(vehicle),
         });
         marker.addListener('click', () => handlers.current.onVehicleSelect?.(marker.currentVehicle));
         busMarkers.current.set(key, marker);
+        busMotion.current.set(key, {
+          marker,
+          path: null,
+          length: 0,
+          startedAt: now,
+          duration: 0,
+          rotation,
+          color,
+          dim,
+        });
       } else {
-        marker.setPosition({ lat: vehicle.latitude, lng: vehicle.longitude });
-        marker.setIcon(icon);
         marker.setZIndex(dim ? 40 : 60);
-        marker.setTitle(title);
+        marker.setTitle(shortLabel(vehicle));
+        planBus(key, marker, target, vehicle, now);
+      }
+
+      const entry = busMotion.current.get(key);
+      if (entry) {
+        if (entry.dim !== dim || entry.color !== color) {
+          entry.dim = dim;
+          entry.color = color;
+          drawBus(marker, entry);
+        }
+        entry.vehicle = vehicle;
       }
       marker.currentVehicle = vehicle;
     });
@@ -413,8 +542,13 @@ export default function SmartMap({
       if (seen.has(key)) return;
       marker.setMap(null);
       busMarkers.current.delete(key);
+      busMotion.current.delete(key);
     });
-  }, [ready, liveVehicles]);
+
+    if (!busFrame.current && busMotion.current.size) {
+      busFrame.current = requestAnimationFrame(busTick);
+    }
+  }, [ready, liveVehicles, busShapes]);
 
   // Every stop in the network, drawn from the schedule index. One data layer
   // holds thousands of points without thousands of overlays.

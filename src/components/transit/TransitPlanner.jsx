@@ -24,6 +24,7 @@ import { formatMinutes } from '@/lib/duration';
 import EtsLiveStrip from '@/components/transit/EtsLiveStrip';
 import LiveBusCard from '@/components/transit/LiveBusCard';
 import useEtsLiveTransit from '@/hooks/useEtsLiveTransit';
+import useBusShapes from '@/hooks/useBusShapes';
 import { useEtsRouteShape, useEtsStops } from '@/hooks/useEtsIndex';
 import { busKey } from '@/lib/etsLive';
 import JourneySearch from '@/components/transit/JourneySearch';
@@ -578,6 +579,8 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     [position?.lat, position?.lng, effectiveStart?.lat, effectiveStart?.lng]
   );
   const nearby = useNearbyBuses(isEdmonton ? live.vehicles : NO_VEHICLES, nearCenter, busRadius);
+  // The road each visible bus is driving, so its marker follows the street.
+  const busShapes = useBusShapes(isEdmonton ? nearby.buses : NO_VEHICLES, isEdmonton);
 
   // Pulling down on the transit page fixes the position again and re-plans the trip.
   const lastRefreshRef = useRef(refreshSignal);
@@ -822,6 +825,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
             setSelectedPin(null);
           }}
           liveVehicles={isEdmonton ? nearby.buses : NO_VEHICLES}
+          busShapes={busShapes}
           indexStops={isEdmonton ? etsStops.stops : NO_STOPS}
           routeShape={isEdmonton ? routeShape.shape : NO_SHAPE}
           focus={mapFocus}
