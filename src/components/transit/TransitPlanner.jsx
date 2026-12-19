@@ -29,6 +29,7 @@ import useBusShapes from '@/hooks/useBusShapes';
 import { useEtsRouteShape, useEtsStops } from '@/hooks/useEtsIndex';
 import { busKey } from '@/lib/etsLive';
 import { clusterVehicles } from '@/lib/busClusters';
+import usePlaceSuggestions from '@/hooks/usePlaceSuggestions';
 import JourneySearch from '@/components/transit/JourneySearch';
 import JourneyTimeline from '@/components/transit/JourneyTimeline';
 import JourneyOverview from '@/components/transit/JourneyOverview';
@@ -131,8 +132,14 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   const [cityFallback, setCityFallback] = useState(null);
   const effectiveStart = start || cityFallback;
   const [toQuery, setToQuery] = useState('');
-  const [toSuggestions, setToSuggestions] = useState([]);
-  const [toSearching, setToSearching] = useState(false);
+  // Matches for the To field: the schedule's own stops and known places, the
+  // rider's own city first.
+  const { suggestions: toSuggestions, searching: toSearching } = usePlaceSuggestions({
+    query: toQuery,
+    city,
+    province,
+    enabled: isEdmonton,
+  });
   const [journey, setJourney] = useState({ options: [], loading: false, error: null });
   const [journeyIndex, setJourneyIndex] = useState(0);
   // Following the journey: the rider's own position, their bus and the next move.
@@ -447,50 +454,6 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     setStartInput(effectiveStart.name || effectiveStart.address || 'Start');
   }, [effectiveStart?.lat, effectiveStart?.lng, effectiveStart?.name]);
 
-  // A destination is searched against the schedule itself and the address book.
-  useEffect(() => {
-    const text = toQuery.trim();
-    if (!isEdmonton || text.length < 2) {
-      setToSuggestions([]);
-      return undefined;
-    }
-    let alive = true;
-    setToSearching(true);
-    const timer = setTimeout(async () => {
-      try {
-        const [stopsResult, placesResult] = await Promise.all([
-          base44.functions.invoke('etsLiveTransit', { action: 'search_stops', q: text }),
-          base44.functions.invoke('localAreaInfo', { action: 'place_lookup', query: text, city, province }),
-        ]);
-        if (!alive) return;
-        const stops = (stopsResult.data?.stops || []).map((stop) => ({
-          kind: 'stop',
-          id: stop.id,
-          name: stop.name,
-          address: 'Transit stop',
-          lat: stop.lat,
-          lng: stop.lng,
-        }));
-        const places = (placesResult.data?.places || []).map((place) => ({
-          kind: 'place',
-          name: place.name,
-          address: place.address,
-          lat: place.lat,
-          lng: place.lng,
-        }));
-        setToSuggestions([...stops, ...places].slice(0, 8));
-      } catch (_error) {
-        if (alive) setToSuggestions([]);
-      } finally {
-        if (alive) setToSearching(false);
-      }
-    }, 350);
-    return () => {
-      alive = false;
-      clearTimeout(timer);
-    };
-  }, [toQuery, isEdmonton, city, province]);
-
   const planJourneyTo = async (destination, choice) => {
     if (!effectiveStart) {
       setStartSheet(true);
@@ -536,7 +499,6 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
 
   const chooseDestination = (place) => {
     setToQuery(place.name);
-    setToSuggestions([]);
     setEndInput(place.name);
     setEndCoords([place.lat, place.lng]);
     planJourneyTo(place);

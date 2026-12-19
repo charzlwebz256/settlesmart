@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react';
 import TransitPlanner from '@/components/transit/TransitPlanner';
-import EtsNetworkPanel from '@/components/transit/EtsNetworkPanel';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import PullToRefreshIndicator from '@/components/ui/PullToRefreshIndicator';
 
@@ -35,8 +34,6 @@ export default function TransitMap() {
     <div ref={containerRef} className="pb-16 md:pb-0" {...guardedHandlers}>
       <PullToRefreshIndicator pullDistance={pullDistance} isRefreshing={isRefreshing} />
       <TransitPlanner refreshSignal={refreshSignal} />
-      {/* ETS routes, commutes and schedules */}
-      <EtsNetworkPanel />
     </div>
   );
 }

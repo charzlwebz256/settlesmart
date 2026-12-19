@@ -1,5 +1,8 @@
+import { useState } from 'react';
 import { ChevronDown, Clock, Loader2, LocateFixed, MapPin, Search, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import SuggestionList from '@/components/transit/SuggestionList';
+import { suggestionKeyDown } from '@/lib/suggestionKeys';
 
 const inputClass =
   'w-full rounded-lg border border-border/60 bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/20';
@@ -26,7 +29,16 @@ export default function JourneySearch({
   timeAria,
   onOpenTime,
 }) {
-  const showSuggestions = suggestions.length > 0;
+  // Escape closes the matches, and typing opens them again.
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const [closed, setClosed] = useState(false);
+  const items = closed ? [] : suggestions;
+
+  const pick = (place) => {
+    setClosed(true);
+    setActiveIndex(-1);
+    onPick(place);
+  };
 
   return (
     <section className="rounded-2xl border border-border/60 bg-card p-3">
@@ -84,13 +96,24 @@ export default function JourneySearch({
               <input
                 id="journey-to"
                 value={value}
-                onChange={(event) => onChange(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault();
-                    onSubmit();
-                  }
+                onChange={(event) => {
+                  setClosed(false);
+                  setActiveIndex(-1);
+                  onChange(event.target.value);
                 }}
+                onKeyDown={(event) =>
+                  suggestionKeyDown(event, {
+                    items,
+                    activeIndex,
+                    onActive: setActiveIndex,
+                    onPick: pick,
+                    onClose: () => setClosed(true),
+                    onEnter: onSubmit,
+                  })
+                }
+                onBlur={() => setClosed(true)}
+                aria-autocomplete="list"
+                aria-expanded={items.length > 0}
                 disabled={disabled}
                 placeholder="Search a stop or an address"
                 autoComplete="off"
@@ -110,29 +133,12 @@ export default function JourneySearch({
                 </button>
               )}
             </div>
-            {showSuggestions && (
-              <ul className="absolute inset-x-0 top-full z-[1100] mt-1 max-h-56 overflow-y-auto rounded-lg border border-border/50 bg-card shadow-lg">
-                {suggestions.map((place, index) => (
-                  <li key={`${place.kind}-${place.id || place.lat}-${index}`}>
-                    <button
-                      type="button"
-                      onClick={() => onPick(place)}
-                      className="flex w-full items-start gap-2 border-b border-border/30 px-3 py-2 text-left last:border-0 hover:bg-muted"
-                    >
-                      {place.kind === 'stop' ? (
-                        <span className="mt-1 h-1.5 w-1.5 flex-shrink-0 rounded-full bg-primary" />
-                      ) : (
-                        <MapPin className="mt-0.5 h-3 w-3 flex-shrink-0 text-accent" />
-                      )}
-                      <span className="min-w-0">
-                        <span className="block truncate text-[13px] font-semibold text-foreground">{place.name}</span>
-                        <span className="block truncate text-[11px] text-muted-foreground">{place.address}</span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <SuggestionList
+              items={items}
+              activeIndex={activeIndex}
+              onPick={pick}
+              onHover={setActiveIndex}
+            />
           </div>
         </div>
 
