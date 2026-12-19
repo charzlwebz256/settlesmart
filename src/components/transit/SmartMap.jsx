@@ -218,6 +218,7 @@ export default function SmartMap({
     let cancelled = false;
     let tries = 0;
     let settleTimer = null;
+    let probeTimer = null;
 
     // On a phone the page can still be laying out when the API resolves. A map
     // built inside a 0×0 box paints grey and never recovers, so wait for real
@@ -271,6 +272,15 @@ export default function SmartMap({
 
       // Let Google measure the canvas once the layout has settled.
       settleTimer = setTimeout(() => maps.event.trigger(map, 'resize'), 200);
+
+      // Google can accept the key and still refuse to draw, without raising an
+      // error: an exhausted key quota looks exactly like that. If not one street
+      // tile has arrived shortly after the map is built, OpenStreetMap takes over.
+      probeTimer = setTimeout(() => {
+        if (cancelled || !container) return;
+        const tiles = container.querySelectorAll('img[src*="maps/vt"]');
+        if (tiles.length === 0) setFailure((current) => current || 'load-failed');
+      }, 3500);
     };
 
     build();
@@ -284,6 +294,7 @@ export default function SmartMap({
     return () => {
       cancelled = true;
       if (settleTimer) clearTimeout(settleTimer);
+      if (probeTimer) clearTimeout(probeTimer);
       window.removeEventListener('resize', resize);
       window.visualViewport?.removeEventListener('resize', resize);
       if (mapRef.current) maps.event.clearInstanceListeners(mapRef.current);
