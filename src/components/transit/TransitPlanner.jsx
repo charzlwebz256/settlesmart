@@ -29,6 +29,7 @@ import { useEtsRouteShape, useEtsStops } from '@/hooks/useEtsIndex';
 import { busKey } from '@/lib/etsLive';
 import JourneySearch from '@/components/transit/JourneySearch';
 import JourneyTimeline from '@/components/transit/JourneyTimeline';
+import JourneyOverview from '@/components/transit/JourneyOverview';
 import JourneyBottomBar from '@/components/transit/JourneyBottomBar';
 import StartPointSheet from '@/components/transit/StartPointSheet';
 import JourneyTimeSheet from '@/components/transit/JourneyTimeSheet';
@@ -734,10 +735,19 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
                         : 'Direct'}
                   </p>
                 </div>
+                <JourneyOverview
+                  option={journey.options[journeyIndex]}
+                  vehicles={live.vehicles}
+                  feedAt={live.fetchedAt}
+                />
                 <JourneyTimeline
                   option={journey.options[journeyIndex]}
                   vehicles={live.vehicles}
                   feedAt={live.fetchedAt}
+                  onSelectStop={(stop) => {
+                    if (!Number.isFinite(stop?.lat) || !Number.isFinite(stop?.lng)) return;
+                    setMapFocus({ lat: stop.lat, lng: stop.lng, zoom: 17, id: Date.now() });
+                  }}
                 />
                 {journey.options.length > 1 && (
                   <div className="mt-3 space-y-1 border-t border-border/50 pt-2">
