@@ -31,14 +31,12 @@ import { busKey } from '@/lib/etsLive';
 import { clusterVehicles } from '@/lib/busClusters';
 import usePlaceSuggestions from '@/hooks/usePlaceSuggestions';
 import JourneySearch from '@/components/transit/JourneySearch';
-import JourneyTimeline from '@/components/transit/JourneyTimeline';
-import JourneyOverview from '@/components/transit/JourneyOverview';
+import JourneyDetail from '@/components/transit/JourneyDetail';
 import JourneyBottomBar from '@/components/transit/JourneyBottomBar';
 import JourneyTrackingPanel from '@/components/transit/JourneyTrackingPanel';
 import JourneyAlert from '@/components/transit/JourneyAlert';
 import JourneyMapRail from '@/components/transit/JourneyMapRail';
 import RouteOptionsScreen from '@/components/transit/RouteOptionsScreen';
-import { transferLabel } from '@/components/transit/RouteOptionCard';
 import ServiceAlertDialog from '@/components/transit/ServiceAlertDialog';
 import AlertsButton from '@/components/transit/AlertsButton';
 import useServiceAlerts from '@/hooks/useServiceAlerts';
@@ -775,40 +773,12 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
               <p className="text-[11px] leading-snug text-muted-foreground">{journey.error}</p>
             )}
             {!journey.loading && journey.options[journeyIndex] && (
-              <>
-                <div className="mb-2 flex items-baseline justify-between gap-2">
-                  <p className="font-heading text-sm font-bold text-foreground">
-                    {journey.options[journeyIndex].total_minutes} min
-                    <span className="ml-1.5 text-[11px] font-semibold text-muted-foreground">
-                      arrive {journey.options[journeyIndex].arrive_at}
-                    </span>
-                  </p>
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                    {transferLabel(journey.options[journeyIndex])}
-                  </p>
-                </div>
-                <JourneyOverview
-                  option={journey.options[journeyIndex]}
-                  vehicles={live.vehicles}
-                  feedAt={live.fetchedAt}
-                />
-                <JourneyTimeline
-                  option={journey.options[journeyIndex]}
-                  vehicles={live.vehicles}
-                  feedAt={live.fetchedAt}
-                  onSelectStop={(stop) => {
-                    if (!Number.isFinite(stop?.lat) || !Number.isFinite(stop?.lng)) return;
-                    setMapFocus({ lat: stop.lat, lng: stop.lng, zoom: 17, id: Date.now() });
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => setOptionsOpen(true)}
-                  className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border border-border/60 py-2 text-[11px] font-semibold text-primary transition-colors hover:bg-muted"
-                >
-                  All {journey.options.length} options
-                </button>
-              </>
+              <JourneyDetail
+                option={journey.options[journeyIndex]}
+                vehicles={live.vehicles}
+                feedAt={live.fetchedAt}
+                onBack={() => setOptionsOpen(true)}
+              />
             )}
           </section>
         )}

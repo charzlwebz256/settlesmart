@@ -1,4 +1,4 @@
-import { ChevronRight, Footprints } from 'lucide-react';
+import { Footprints } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 // Route colours come from the schedule and some are pale: the label on them stays
@@ -20,13 +20,13 @@ export function transferLabel(option) {
   return rides - 1 === 1 ? '1 transfer' : `${rides - 1} transfers`;
 }
 
-// One journey in the list: the duration, the time range, the buses in order, and
-// the stop the rider walks to first.
+// One journey in the list, read the way the journey itself reads: how long it
+// takes, when it lands, and the buses in order with the walks between them.
 export default function RouteOptionCard({ option, selected, onSelect }) {
   const legs = Array.isArray(option?.legs) ? option.legs : [];
-  const board = legs.find((leg) => leg.kind === 'board') || null;
-  const firstWalk = legs[0]?.kind === 'walk' ? legs[0] : null;
-  const chips = legs.filter((leg) => leg.kind === 'walk' || leg.kind === 'board');
+  const rides = legs.filter((leg) => leg.kind === 'board').length;
+  const transfers = Math.max(0, rides - 1);
+  const steps = legs.filter((leg) => leg.kind === 'walk' || leg.kind === 'board');
 
   return (
     <button
@@ -40,55 +40,44 @@ export default function RouteOptionCard({ option, selected, onSelect }) {
           : 'border-border/60 hover:bg-muted/40'
       )}
     >
-      <div className="flex items-start gap-3">
-        <div className="w-14 flex-shrink-0">
-          <p className="font-heading text-lg font-bold leading-tight text-foreground">
-            {option.total_minutes}
-            <span className="ml-0.5 text-[11px] font-semibold text-muted-foreground">min</span>
-          </p>
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+      <div className="flex items-baseline gap-2">
+        <p className="text-[16px] font-bold leading-snug text-foreground">
+          {option.total_minutes} min
+        </p>
+        <p className="text-[14px] leading-snug text-muted-foreground">arrive {option.arrive_at}</p>
+        {transfers > 0 && (
+          <p className="ml-auto flex-shrink-0 text-[14px] leading-snug text-muted-foreground">
             {transferLabel(option)}
           </p>
-        </div>
+        )}
+      </div>
 
-        <div className="min-w-0 flex-1">
-          <p className="text-[12px] font-semibold text-foreground">
-            {option.depart_at} - {option.arrive_at}
-          </p>
-
-          <div className="mt-1.5 flex flex-wrap items-center gap-1">
-            {chips.map((leg, index) =>
-              leg.kind === 'walk' ? (
-                <span
-                  key={`w-${index}`}
-                  className="flex items-center gap-1 rounded-md bg-muted px-1.5 py-1 text-[10px] font-semibold text-muted-foreground"
-                >
-                  <Footprints className="h-3 w-3" />
-                  {leg.minutes} min
-                </span>
-              ) : (
-                <span
-                  key={`b-${index}`}
-                  className="rounded-md px-2 py-1 text-[11px] font-bold"
-                  style={{
-                    backgroundColor: leg.route_color || '#0f766e',
-                    color: readableText(leg.route_color),
-                  }}
-                >
-                  {leg.route_short}
-                </span>
-              )
-            )}
-          </div>
-
-          <p className="mt-1.5 truncate text-[11px] text-muted-foreground">
-            {board && firstWalk
-              ? `${firstWalk.minutes} min walk from ${board.stop?.name || 'the stop'}`
-              : 'Walk the whole way'}
-          </p>
-        </div>
-
-        <ChevronRight className="mt-1 h-4 w-4 flex-shrink-0 text-muted-foreground" aria-hidden="true" />
+      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+        {steps.map((leg, index) =>
+          leg.kind === 'walk' ? (
+            <span
+              key={`w-${index}`}
+              className="flex items-center gap-1 text-[14px] leading-snug text-muted-foreground"
+            >
+              <Footprints className="h-3.5 w-3.5" aria-hidden="true" />
+              {leg.minutes} min
+            </span>
+          ) : (
+            <span
+              key={`b-${index}`}
+              className="rounded px-1.5 py-0.5 text-[12px] font-bold"
+              style={{
+                backgroundColor: leg.route_color || '#0f766e',
+                color: readableText(leg.route_color),
+              }}
+            >
+              {leg.route_short}
+            </span>
+          )
+        )}
+        {steps.length === 0 && (
+          <span className="text-[14px] leading-snug text-muted-foreground">Walk the whole way</span>
+        )}
       </div>
     </button>
   );
