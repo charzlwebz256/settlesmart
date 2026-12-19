@@ -8,12 +8,12 @@
   "theme_color": "#1c7f6e",
   "icons": [
     {
-      "src": "/icon-192.png",
+      "src": "https://media.base44.com/images/public/69f2dbb716d886c9c4ab31fc/c25bd4cc15ad4d60f4710951f2086b2a_icon-192.png",
       "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "/icon-512.png",
+      "src": "https://media.base44.com/images/public/69f2dbb716d886c9c4ab31fc/497ae33a60828a09c52c082bf4fca628_icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"

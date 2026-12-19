@@ -3,6 +3,7 @@ import usePageSeo from '@/hooks/usePageSeo';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import HomeHero from '../components/home/HomeHero';
+import ShareCardBanner from '../components/home/ShareCardBanner';
 import QuickAccessGrid from '../components/home/QuickAccessGrid';
 import InfoBanner from '../components/home/InfoBanner';
 import First30DaysBanner from '../components/home/First30DaysBanner';
@@ -70,6 +71,7 @@ export default function Home() {
             hasProfile={hasProfile}
             onStartWizard={() => requireAuth(() => setShowWizard(true))}
           />
+          <ShareCardBanner />
           {hasProfile && (
             <>
               <NotificationCenter />
