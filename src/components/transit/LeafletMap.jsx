@@ -106,10 +106,12 @@ export default function LeafletMap({
     if (tileRef.current.layer) map.removeLayer(tileRef.current.layer);
     tileRef.current = { index, errors: 0, loaded: 0, layer: null };
 
+    // A source without {s} in its URL must not receive a subdomains option:
+    // Leaflet would read a list that isn't there and fail to draw any tile.
     const layer = L.tileLayer(set.url, {
       maxZoom: 19,
-      subdomains: set.subdomains,
       attribution: set.attribution,
+      ...(set.subdomains ? { subdomains: set.subdomains } : {}),
     }).addTo(map);
     layer.on('tileload', () => {
       tileRef.current.loaded += 1;
