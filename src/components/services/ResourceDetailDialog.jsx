@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
-import { MapPin, Phone, Mail, Globe, ExternalLink, Bookmark, Flag, Users, CheckCircle2 } from 'lucide-react';
+import { MapPin, Phone, Mail, Globe, ExternalLink, Bookmark, Flag, Users, CheckCircle2, ShieldCheck, Clock } from 'lucide-react';
+import { serviceTrust } from '@/lib/serviceTrust';
 import { cn } from '@/lib/utils';
 import { safeHref } from '@/lib/safeUrl';
 import ReportResourceDialog from './ReportResourceDialog';
@@ -25,6 +26,7 @@ export default function ResourceDetailDialog({ service, open, onOpenChange, save
   const eligibility = service.eligibility || [];
   const mapQuery = service.address || [service.city, service.province].filter(Boolean).join(', ');
   const reviewKey = [service.province, service.category, service.name].filter(Boolean).join('|');
+  const trust = serviceTrust(service);
 
   return (
     <>
@@ -50,6 +52,34 @@ export default function ResourceDetailDialog({ service, open, onOpenChange, save
             {service.description && (
               <p className="text-sm text-muted-foreground leading-relaxed">{service.description}</p>
             )}
+
+            {/* The verification trail: what was checked, when, and when it is due again */}
+            <div className={cn(
+              "flex items-start gap-2.5 rounded-xl border p-3",
+              trust.reviewDue
+                ? "border-amber-500/30 bg-amber-500/5"
+                : trust.verified
+                  ? "border-emerald-500/25 bg-emerald-500/5"
+                  : "border-border/50 bg-muted/40"
+            )}>
+              {trust.reviewDue ? (
+                <Clock className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+              ) : (
+                <ShieldCheck className={cn("w-4 h-4 flex-shrink-0 mt-0.5", trust.verified ? "text-emerald-600" : "text-muted-foreground")} />
+              )}
+              <div>
+                <p className="text-xs font-semibold text-foreground">
+                  {trust.reviewDue
+                    ? 'Re-check in progress'
+                    : trust.verified
+                      ? trust.verifiedLabel
+                      : 'Not yet verified'}
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  {trust.checkedLabel}{trust.nextReviewLabel ? ` · ${trust.nextReviewLabel}` : ''}
+                </p>
+              </div>
+            </div>
 
             {eligibility.length > 0 && (
               <div className="rounded-xl bg-muted/40 border border-border/40 p-3">

@@ -126,7 +126,7 @@ export default function Jobs() {
       <div className="mb-6">
         <h1 className="font-heading font-bold text-2xl md:text-3xl mb-1 flex items-center gap-2">
           <Briefcase className="w-6 h-6 text-primary" />
-          Job Search
+          Jobs hiring newcomers near you
         </h1>
         <div className="flex items-center gap-1.5 text-muted-foreground text-sm flex-wrap">
           {cityLoading ? (

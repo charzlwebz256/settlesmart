@@ -59,10 +59,11 @@ export default function Healthcare() {
       <div className="mb-6">
         <h1 className="font-heading font-bold text-2xl md:text-3xl mb-2 flex items-center gap-2">
           <Heart className="w-6 h-6 text-primary" />
-          Healthcare &amp; Wellness
+          Health care in Canada, step by step
         </h1>
         <p className="text-muted-foreground text-sm">
-          Understand Canada&apos;s health system and get the care you need.
+          Get your health card, find a family doctor and reach free or low-cost care in your province, including
+          mental health support.
         </p>
       </div>
 

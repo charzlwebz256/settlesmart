@@ -47,9 +47,15 @@ export default function Events() {
     queryFn: () => base44.auth.me(),
   });
 
+  // Only genuine community events belong in this public list. Personal Google
+  // Calendar entries (birthdays, private reminders) stay in the visitor's own
+  // calendar sync and are never mixed in here.
   const { data: events, isLoading } = useQuery({
     queryKey: ['events'],
-    queryFn: () => base44.entities.Event.list('date', 200),
+    queryFn: async () => {
+      const rows = await base44.entities.Event.list('date', 200);
+      return rows.filter((event) => !(event.tags || []).includes('google-calendar-sync'));
+    },
     initialData: [],
   });
 
@@ -146,15 +152,18 @@ export default function Events() {
     });
   }, [events, category, selectedDate, viewAll, city]);
 
+  // "All upcoming" means from today onwards, never a list that opens on past events.
+  const todayKey = format(new Date(), 'yyyy-MM-dd');
+
   // Everything shown for the chosen day (or every upcoming item), with the
   // community category and city filters still applied.
   const dayItems = useMemo(() => {
     const base = viewAll
-      ? calendarItems.filter((item) => item.kind !== 'holiday')
+      ? calendarItems.filter((item) => item.kind !== 'holiday' && item.date >= todayKey)
       : itemsByDate[selectedKey] || [];
     const allowed = new Set(filtered.map((event) => event.id));
     return base.filter((item) => item.kind !== 'community' || allowed.has(item.event.id));
-  }, [viewAll, calendarItems, itemsByDate, selectedKey, filtered]);
+  }, [viewAll, calendarItems, itemsByDate, selectedKey, filtered, todayKey]);
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-6 pb-8">
@@ -163,7 +172,7 @@ export default function Events() {
         <div className="flex items-center justify-between">
           <h1 className="font-heading font-bold text-2xl md:text-3xl mb-1 flex items-center gap-2">
             <CalendarDays className="w-6 h-6 text-primary" />
-            Community Events
+            Free newcomer and community events
           </h1>
           {user?.role === 'admin' && (
             <div className="flex gap-2">
@@ -174,6 +183,10 @@ export default function Events() {
             </div>
           )}
         </div>
+        <p className="text-muted-foreground text-sm mb-1">
+          Orientation sessions, language circles, job fairs and family meetups near you. Your own Google Calendar
+          stays private to you.
+        </p>
         <div className="flex items-center gap-1.5 text-muted-foreground text-sm">
           {cityLoading ? (
             <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Detecting your location...</>

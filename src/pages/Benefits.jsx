@@ -77,11 +77,11 @@ export default function Benefits() {
       <div className="mb-6">
         <h1 className="font-heading font-bold text-2xl md:text-3xl mb-2 flex items-center gap-2">
           <Wallet className="w-6 h-6 text-primary" />
-          Benefits &amp; Financial Support
+          Find the benefits you qualify for
         </h1>
         <p className="text-muted-foreground text-sm">
-          Answer a few questions to see which government programs may apply to you. This is a guide, not an
-          official decision.
+          Answer a few questions to see the federal and provincial payments you may be eligible for, and what to
+          bring when you apply. A guide, not an official decision.
         </p>
       </div>
 

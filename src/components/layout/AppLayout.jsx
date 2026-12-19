@@ -1,6 +1,6 @@
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect } from 'react';
-import { Home, Compass, Briefcase, BookOpen, AlertTriangle, Menu, X, ChevronLeft, User, MessageCircle, Newspaper, Scale, Search, ShoppingBag, MapPin, ChevronDown, Moon, Sun, Heart, Info, GraduationCap, Wallet, LogIn, LogOut, Plug, Bus, Clock, Clapperboard, Sparkles, Plane, BarChart3, Building2 } from 'lucide-react';
+import { Home, Compass, Briefcase, BookOpen, AlertTriangle, Menu, X, ChevronLeft, User, MessageCircle, Newspaper, Scale, Search, MapPin, ChevronDown, Moon, Sun, Heart, Info, GraduationCap, Wallet, LogIn, LogOut, Plug, Bus, Sparkles, BarChart3, Building2, LayoutGrid } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
 import { useState, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -26,15 +26,10 @@ const TAB_CHILDREN = {
     { path: '/jobs', icon: Briefcase, label: 'Job Search' },
     { path: '/work', icon: Sparkles, label: 'Career Tools' },
   ],
-  '/work': [
-    { path: '/shop-smart', icon: ShoppingBag, label: 'ShopSmart' },
-    { path: '/smart-play', icon: Clapperboard, label: 'SmartPlay' },
-    { path: '/fly-smart', icon: Plane, label: 'FlySmart' },
-  ],
   '/resources': [
     { path: '/resources/directory', icon: BookOpen, label: 'National Directory' },
     { path: '/transit-map', icon: Bus, label: 'Transit Map' },
-    { path: '/time-zones', icon: Clock, label: 'Time Zones' },
+    { path: '/more-tools', icon: LayoutGrid, label: 'More tools' },
     { path: '/legal', icon: Scale, label: 'Legal & IRCC' },
     { path: '/news', icon: Newspaper, label: 'News & Updates' },
   ],
@@ -53,6 +48,7 @@ const primaryNav = [
 const secondaryNav = [
   { path: '/assistant', icon: MessageCircle, label: 'Ask Nexa' },
   { path: '/checklist', icon: BookOpen, label: 'Checklist' },
+  { path: '/more-tools', icon: LayoutGrid, label: 'More tools' },
   { path: '/profile', icon: User, label: 'My Profile' },
   { path: '/analytics', icon: BarChart3, label: 'Analytics', adminOnly: true },
   { path: '/support-us', icon: Heart, label: 'Support Us' },

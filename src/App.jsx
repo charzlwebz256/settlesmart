@@ -49,6 +49,7 @@ import FlySmart from './pages/FlySmart';
 import SupportUs from './pages/SupportUs';
 import MeetTheDeveloper from './pages/MeetTheDeveloper';
 import Connect from './pages/Connect';
+import MoreTools from './pages/MoreTools';
 import JobCoach from './pages/JobCoach';
 import CareerSupport from './pages/CareerSupport';
 import WorkplaceRights from './pages/WorkplaceRights';
@@ -132,6 +133,7 @@ const AuthenticatedApp = () => {
         <Route path="/support-us" element={<SupportUs />} />
         <Route path="/meet-the-developer" element={<MeetTheDeveloper />} />
         <Route path="/connect" element={<Connect />} />
+        <Route path="/more-tools" element={<MoreTools />} />
 
         {/* Open to everyone: browsing is free, signing in is only needed to save */}
         <Route path="/services" element={<Services />} />

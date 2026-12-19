@@ -1,4 +1,5 @@
-import { MapPin, Phone, Globe, ExternalLink, Bookmark, Users, CheckCircle2, Navigation, ChevronRight } from 'lucide-react';
+import { MapPin, Phone, Globe, ExternalLink, Bookmark, Users, CheckCircle2, Navigation, ChevronRight, ShieldCheck, Clock } from 'lucide-react';
+import { serviceTrust } from '@/lib/serviceTrust';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { getOrgLogo } from '@/lib/orgLogos';
@@ -33,6 +34,7 @@ export default function ServiceCard({ service, onSave, saved, onOpen }) {
   const eligibility = service.eligibility || [];
   const languages = service.languages_offered || [];
   const website = safeHref(service.website);
+  const trust = serviceTrust(service);
   const hasLocation = service.city || service.province || service.address;
   const mapQuery = service.address
     ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${service.address}, ${service.city || ''} ${service.province || ''}`)}`
@@ -141,16 +143,30 @@ export default function ServiceCard({ service, onSave, saved, onOpen }) {
           )}
         </div>
 
-        {/* Country and last verification, so a listing never looks freshly checked when it is not */}
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-muted-foreground border-t border-border/40 pt-2.5">
-          <span className="inline-flex items-center gap-1">
-            <MapPin className="w-2.5 h-2.5" /> Canada{service.province ? ` · ${service.province}` : ''}
-          </span>
-          <span className="ml-auto">
-            {service.verified_at
-              ? `Last verified ${new Date(service.verified_at).toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' })}`
-              : 'Verification pending'}
-          </span>
+        {/* Trust: a visible badge plus the dates behind it, so a listing never
+            looks fresher than it is and the quarterly re-check is on show. */}
+        <div className="space-y-1 border-t border-border/40 pt-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            {trust.reviewDue ? (
+              <Badge className="bg-amber-500/10 text-amber-700 dark:text-amber-300 border-0 text-[10px] font-bold gap-1">
+                <Clock className="w-3 h-3" /> Re-check due
+              </Badge>
+            ) : trust.verified ? (
+              <Badge className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-0 text-[10px] font-bold gap-1">
+                <ShieldCheck className="w-3 h-3" /> {trust.verifiedLabel}
+              </Badge>
+            ) : (
+              <Badge variant="outline" className="text-[10px] font-semibold text-muted-foreground gap-1">
+                <ShieldCheck className="w-3 h-3" /> Not yet verified
+              </Badge>
+            )}
+            <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
+              <MapPin className="w-2.5 h-2.5" /> Canada{service.province ? ` · ${service.province}` : ''}
+            </span>
+          </div>
+          <p className="text-[10px] text-muted-foreground">
+            {trust.checkedLabel}{trust.nextReviewLabel ? ` · ${trust.nextReviewLabel}` : ''}
+          </p>
         </div>
 
         {/* Contact */}

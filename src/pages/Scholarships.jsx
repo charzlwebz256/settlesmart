@@ -266,10 +266,10 @@ export default function Scholarships() {
       <div className="mb-6">
         <h1 className="font-heading font-bold text-2xl md:text-3xl mb-2 flex items-center gap-2">
           <GraduationCap className="w-6 h-6 text-primary" />
-          Scholarships in Canada
+          Scholarships and grants you can apply for
         </h1>
         <p className="text-muted-foreground text-sm">
-          Government-funded grants, university awards, private scholarships, and refugee/newcomer funding, classified by province, city, and type. {totalCount}+ opportunities listed.
+          Government grants, university awards, private scholarships and refugee or newcomer funding, sorted by province and type. {totalCount}+ opportunities listed.
           {!isAuthenticated && <> Tap the bookmark icon on any scholarship to save it (free sign-in required).</>}
         </p>
       </div>

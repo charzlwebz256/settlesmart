@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { Home, Compass, Briefcase, BookOpen, AlertTriangle, Search, MapPin, ShoppingBag, CalendarDays, Scale, Newspaper, ChevronUp, GraduationCap, Bus, Clock, Clapperboard, Sparkles, Plane } from 'lucide-react';
+import { Home, Compass, Briefcase, BookOpen, AlertTriangle, Search, MapPin, CalendarDays, Scale, Newspaper, ChevronUp, GraduationCap, Bus, Sparkles, LayoutGrid } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@/lib/utils';
@@ -27,15 +27,10 @@ const TAB_CHILDREN = {
     { path: '/jobs', icon: Briefcase, label: 'Job Search' },
     { path: '/work', icon: Sparkles, label: 'Career Tools' },
   ],
-  '/work': [
-    { path: '/shop-smart', icon: ShoppingBag, label: 'ShopSmart' },
-    { path: '/smart-play', icon: Clapperboard, label: 'SmartPlay' },
-    { path: '/fly-smart', icon: Plane, label: 'FlySmart' },
-  ],
   '/resources': [
     { path: '/resources/directory', icon: BookOpen, label: 'National Directory' },
     { path: '/transit-map', icon: Bus, label: 'Transit Map' },
-    { path: '/time-zones', icon: Clock, label: 'Time Zones' },
+    { path: '/more-tools', icon: LayoutGrid, label: 'More tools' },
     { path: '/legal', icon: Scale, label: 'Legal & IRCC' },
     { path: '/news', icon: Newspaper, label: 'News & Updates' },
   ],

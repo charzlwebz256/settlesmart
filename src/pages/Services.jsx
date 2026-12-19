@@ -108,8 +108,8 @@ export default function Services() {
 
       {/* Header */}
       <div className="mb-5">
-        <h1 className="font-heading font-bold text-2xl md:text-3xl mb-1">Settlement Services</h1>
-        <p className="text-muted-foreground text-sm">Search the resource directory or browse curated guides by province</p>
+        <h1 className="font-heading font-bold text-2xl md:text-3xl mb-1">Verified settlement services across Canada</h1>
+        <p className="text-muted-foreground text-sm">Free help near you: language classes, job support, housing and legal advice, each with the date it was last checked.</p>
       </div>
 
       {/* View switch */}

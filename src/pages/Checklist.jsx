@@ -178,9 +178,10 @@ export default function Checklist() {
       <PullToRefreshIndicator pullDistance={pullDistance} isRefreshing={isRefreshing} />
       <div className="mb-8 flex items-start justify-between flex-wrap gap-3">
         <div>
-          <h1 className="font-heading font-bold text-2xl md:text-3xl mb-2">Your First 90 Days 🍁</h1>
+          <h1 className="font-heading font-bold text-2xl md:text-3xl mb-2">Your first 90 days, one step at a time 🍁</h1>
           <p className="text-muted-foreground text-sm">
-            A personalized step-by-step guide to getting settled in Canada
+            Built around your province, status and arrival date, so you always know the next thing to do: SIN,
+            health card, bank account, housing, school.
           </p>
         </div>
         {checklist.length > 0 && (

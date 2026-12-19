@@ -67,7 +67,7 @@ export default function Assistant() {
             </div>
             <div className="min-w-0">
               <h1 className="font-heading text-lg font-bold leading-tight">Nexa</h1>
-              <p className="truncate text-xs text-muted-foreground">Your live settlement guide for Canada</p>
+              <p className="truncate text-xs text-muted-foreground">Ask anything about settling in Canada, and get answers grounded in verified services near you</p>
             </div>
           </div>
 

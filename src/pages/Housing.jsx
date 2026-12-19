@@ -21,10 +21,11 @@ export default function Housing() {
       <div className="mb-4">
         <h1 className="flex items-center gap-2 font-heading text-xl font-bold md:text-2xl">
           <Building2 className="h-5 w-5 text-primary" />
-          Housing &amp; Accommodation
+          Find a home you can afford
         </h1>
         <p className="mt-0.5 text-xs text-muted-foreground">
-          Where to search across Canada, a tracker for every application, and the programs that help with rent.
+          Search the major Canadian rental sites in one place, track every application, and see the programs that
+          help with rent and deposits.
         </p>
         {place && (
           <p className="mt-1.5 flex items-center gap-1 text-[11px] text-muted-foreground">
