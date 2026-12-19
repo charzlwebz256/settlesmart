@@ -34,6 +34,8 @@ import JourneyBottomBar from '@/components/transit/JourneyBottomBar';
 import StartPointSheet from '@/components/transit/StartPointSheet';
 import JourneyTimeSheet from '@/components/transit/JourneyTimeSheet';
 import BusRadiusControl from '@/components/transit/BusRadiusControl';
+import JourneyRideSheet from '@/components/transit/JourneyRideSheet';
+import { cityFromAddress, provinceOfCity, samePlace } from '@/lib/placeCity';
 import useNearbyBuses, { DEFAULT_BUS_RADIUS } from '@/hooks/useNearbyBuses';
 import useStartPoint from '@/hooks/useStartPoint';
 import { saveJourney } from '@/lib/startPoint';
@@ -127,6 +129,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   const effectiveStart = start || cityFallback;
   const [toQuery, setToQuery] = useState('');
   const [toSuggestions, setToSuggestions] = useState([]);
+  const [toFallback, setToFallback] = useState('');
   const [toSearching, setToSearching] = useState(false);
   const [journey, setJourney] = useState({ options: [], loading: false, error: null });
   const [journeyIndex, setJourneyIndex] = useState(0);
@@ -416,11 +419,22 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     setStartInput(effectiveStart.name || effectiveStart.address || 'Start');
   }, [effectiveStart?.lat, effectiveStart?.lng, effectiveStart?.name]);
 
-  // A destination is searched against the schedule itself and the address book.
+  // The city the person searches from: the one saved on their profile, or the one
+  // the start point they already chose carries. It never moves on its own.
+  const homeCity = useMemo(
+    () => city || cityFromAddress(effectiveStart?.address)?.city || viewCity,
+    [city, effectiveStart?.address, viewCity]
+  );
+  const homeProvince = useMemo(() => province || provinceOfCity(homeCity) || 'Alberta', [province, homeCity]);
+
+  // A destination is searched against the schedule itself and the address book,
+  // then ranked around the person: their own city first, then the province, then
+  // the rest of Canada.
   useEffect(() => {
     const text = toQuery.trim();
     if (!isEdmonton || text.length < 2) {
       setToSuggestions([]);
+      setToFallback('');
       return undefined;
     }
     let alive = true;
@@ -429,7 +443,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
       try {
         const [stopsResult, placesResult] = await Promise.all([
           base44.functions.invoke('etsLiveTransit', { action: 'search_stops', q: text }),
-          base44.functions.invoke('localAreaInfo', { action: 'place_lookup', query: text, city, province }),
+          base44.functions.invoke('localAreaInfo', { action: 'place_lookup', query: text, city: homeCity, province: homeProvince }),
         ]);
         if (!alive) return;
         const stops = (stopsResult.data?.stops || []).map((stop) => ({
@@ -439,6 +453,8 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
           address: 'Transit stop',
           lat: stop.lat,
           lng: stop.lng,
+          city: viewCity,
+          province: homeProvince,
         }));
         const places = (placesResult.data?.places || []).map((place) => ({
           kind: 'place',
@@ -446,10 +462,35 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
           address: place.address,
           lat: place.lat,
           lng: place.lng,
+          ...cityFromAddress(place.address),
         }));
-        setToSuggestions([...stops, ...places].slice(0, 8));
+        const ranked = [...stops, ...places]
+          .map((place) => {
+            const rank = samePlace(place.city, homeCity) ? 0 : samePlace(place.province, homeProvince) ? 1 : 2;
+            return {
+              ...place,
+              rank,
+              group: rank === 0 ? `In ${homeCity}` : rank === 1 ? `Elsewhere in ${homeProvince}` : 'Across Canada',
+              chip: place.city || place.province,
+            };
+          })
+          .sort((a, b) => a.rank - b.rank)
+          .slice(0, 10);
+        const inCity = ranked.filter((place) => place.rank === 0).length;
+        const inProvince = ranked.filter((place) => place.rank === 1).length;
+        setToFallback(
+          inCity > 0 || ranked.length === 0
+            ? ''
+            : inProvince > 0
+              ? `No stop or place in ${homeCity} matches “${text}”. Nearest matches in ${homeProvince}:`
+              : `No stop or place in ${homeCity} matches “${text}”. Showing matches across Canada:`
+        );
+        setToSuggestions(ranked);
       } catch (_error) {
-        if (alive) setToSuggestions([]);
+        if (alive) {
+          setToSuggestions([]);
+          setToFallback('');
+        }
       } finally {
         if (alive) setToSearching(false);
       }
@@ -458,7 +499,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
       alive = false;
       clearTimeout(timer);
     };
-  }, [toQuery, isEdmonton, city, province]);
+  }, [toQuery, isEdmonton, city, homeCity, homeProvince, viewCity]);
 
   const planJourneyTo = async (destination, choice) => {
     if (!effectiveStart) {
@@ -580,6 +621,9 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     () => (journeyOpen ? buildJourneyMapLegs(journeyOption, effectiveStart, endCoords) : []),
     [journeyOpen, journeyOption, effectiveStart?.lat, effectiveStart?.lng, endCoords?.join(',')]
   );
+
+  // The stop list only opens over the map for a journey that has a ride in it.
+  const rideSheetOpen = journeyStarted && Boolean(journeyOption?.legs?.some((leg) => leg.kind === 'ride'));
 
   const closeJourney = () => {
     setJourneyOpen(false);
@@ -734,6 +778,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
           value={toQuery}
           onChange={setToQuery}
           suggestions={toSuggestions}
+          fallbackNote={toFallback}
           searching={toSearching}
           onPick={chooseDestination}
           onSubmit={() => planJourneyTo()}
@@ -974,13 +1019,23 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
       </aside>
     </div>
 
-      {journeyOpen && journeyOption && (
+      {journeyOpen && journeyOption && !rideSheetOpen && (
         <JourneyBottomBar
           option={journeyOption}
           started={journeyStarted}
           saved={journeySaved}
           onStart={startFollowing}
           onSave={saveCurrentJourney}
+        />
+      )}
+
+      {/* Start opens the ride stop by stop over the map, which keeps following. */}
+      {rideSheetOpen && journeyOption && (
+        <JourneyRideSheet
+          option={journeyOption}
+          vehicles={live.vehicles}
+          feedAt={live.fetchedAt}
+          onClose={() => setJourneyStarted(false)}
         />
       )}
 

@@ -83,11 +83,17 @@ function routeOf(index, key) {
   };
 }
 
-function rideStops(index, key, from, to) {
+// The stops of a ride, in the order the bus calls at them, each with the time the
+// published timetable has it there (counted from the departure at the board stop).
+function rideStops(index, key, from, to, departAt) {
   const sequence = index?.routeStops?.[key] || [];
+  const offsets = index?.durations?.[key] || [];
+  const base = Number.isFinite(departAt) && Number.isFinite(offsets[from]) ? departAt - offsets[from] : null;
   const list = [];
   for (let i = from; i <= to && i < sequence.length; i += 1) {
-    list.push(stopPoint(index, sequence[i]));
+    const stop = stopPoint(index, sequence[i]);
+    if (base !== null && Number.isFinite(offsets[i])) stop.at = clockLabel(base + offsets[i]);
+    list.push(stop);
   }
   return list;
 }
@@ -108,18 +114,45 @@ function walkLeg(minutes, metres, fromName, toName) {
   return { kind: 'walk', minutes, metres: Math.round(metres), from_name: fromName, to_name: toName };
 }
 
-// Every stop the network serves whose name contains the query, closest match
-// first, so the destination field can search the schedule itself.
+// Stop names are cross streets ("118 Avenue & 101 Street"), so a street name, a
+// house number or an avenue all reach the right stop once abbreviations are
+// spelled out the same way on both sides.
+const STREET_WORDS = {
+  ave: 'avenue', av: 'avenue', aven: 'avenue', avene: 'avenue', avenu: 'avenue',
+  st: 'street', str: 'street',
+  rd: 'road', blvd: 'boulevard', boul: 'boulevard', dr: 'drive', cres: 'crescent',
+  cr: 'crescent', pl: 'place', ln: 'lane', wy: 'way', hwy: 'highway', pk: 'park',
+  ctr: 'centre', terr: 'terrace', sq: 'square', gr: 'grove', gdns: 'gardens',
+  gt: 'gate', cl: 'close', pt: 'point', tc: 'transit centre',
+};
+
+function normalizeText(value) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .split(' ')
+    .filter(Boolean)
+    .map((token) => STREET_WORDS[token] || token)
+    .join(' ');
+}
+
+// Every stop the network serves that matches the query by name, street or
+// address, best match first, so the destination field can search the schedule.
 export function searchStops(index, query, limit = 8) {
   const stops = index?.stops || {};
-  const needle = String(query || '').trim().toLowerCase();
+  const needle = normalizeText(query);
   if (needle.length < 2) return [];
+  const words = needle.split(' ').filter((word) => word.length > 1 || /\d/.test(word));
   const matches = [];
   Object.keys(stops).forEach((id) => {
     const [name, lat, lng] = stops[id];
-    const at = String(name || '').toLowerCase().indexOf(needle);
-    if (at < 0) return;
-    matches.push({ id, name, lat, lng, rank: at === 0 ? 0 : 1, length: String(name).length });
+    const hay = normalizeText(name);
+    if (!hay) return;
+    const at = hay.indexOf(needle);
+    const everyWord = words.length > 0 && words.every((word) => hay.includes(word));
+    if (at < 0 && !everyWord) return;
+    matches.push({ id, name, lat, lng, rank: at === 0 ? 0 : at > 0 ? 1 : 2, length: hay.length });
   });
   matches.sort((a, b) => a.rank - b.rank || a.length - b.length);
   return matches.slice(0, limit).map(({ id, name, lat, lng }) => ({ id, name, lat, lng }));
@@ -252,7 +285,7 @@ function buildDirect(index, tripIds, best, from, to, now, waitBase) {
       kind: 'ride',
       minutes: Math.max(1, Math.round(rideS / 60)),
       stop_count: best.j - best.i,
-      stops: rideStops(index, best.key, best.i, best.j),
+      stops: rideStops(index, best.key, best.i, best.j, best.dep.at),
       pattern: best.key,
       trip_id: tripId,
       wheelchair_accessible: wheelchairOf(index, best.key),
@@ -300,7 +333,7 @@ function buildTransfer(index, tripIds, found, from, to, now, waitBase) {
       kind: 'ride',
       minutes: Math.max(1, Math.round(rideA / 60)),
       stop_count: found.a.k - found.a.i,
-      stops: rideStops(index, found.a.key, found.a.i, found.a.k),
+      stops: rideStops(index, found.a.key, found.a.i, found.a.k, found.a.dep.at),
       pattern: found.a.key,
       trip_id: tripA,
       wheelchair_accessible: wheelchairOf(index, found.a.key),
@@ -314,7 +347,7 @@ function buildTransfer(index, tripIds, found, from, to, now, waitBase) {
       kind: 'ride',
       minutes: Math.max(1, Math.round(rideB / 60)),
       stop_count: found.b.jB - found.b.kB,
-      stops: rideStops(index, found.b.key, found.b.kB, found.b.jB),
+      stops: rideStops(index, found.b.key, found.b.kB, found.b.jB, found.b.dep.at),
       pattern: found.b.key,
       trip_id: tripB,
       wheelchair_accessible: wheelchairOf(index, found.b.key),
