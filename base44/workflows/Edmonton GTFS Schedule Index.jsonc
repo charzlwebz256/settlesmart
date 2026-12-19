@@ -1,0 +1,45 @@
+{
+  "trigger": {
+    "condition": null,
+    "config": {
+      "trigger_type": "scheduled",
+      "events": [],
+      "schedule_mode": "recurring",
+      "cron_expression": "20 3 * * *",
+      "one_time_date": null,
+      "timezone": "UTC",
+      "interval_value": null,
+      "interval_unit": null,
+      "interval_anchor": null,
+      "ends_type": "never",
+      "ends_on_date": null,
+      "ends_after_count": null
+    }
+  },
+  "name": "Edmonton GTFS Schedule Index",
+  "description": "Rebuilds the compact Edmonton transit schedule index once a day from the city's GTFS zip, keeping yesterday's index when the download fails.",
+  "definition": {
+    "document": {
+      "dsl": "1.0.0",
+      "name": "edmonton_gtfs_schedule_index",
+      "version": "1.0",
+      "namespace": "base44"
+    },
+    "do": [
+      {
+        "build_schedule_index": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "etsScheduleIndex",
+            "args": {}
+          },
+          "then": "end",
+          "x-base44": {
+            "title": "Rebuild the Edmonton schedule index",
+            "description": "Daily GTFS refresh"
+          }
+        }
+      }
+    ]
+  }
+}

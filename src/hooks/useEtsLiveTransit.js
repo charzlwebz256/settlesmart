@@ -5,7 +5,15 @@ import { base44 } from '@/api/base44Client';
 // feed for 20 seconds and never throws a feed failure at the page.
 const REFRESH_MS = 30 * 1000;
 
-const EMPTY = { vehicles: [], alerts: [], fetchedAt: null, live: false, unavailable: false };
+const EMPTY = {
+  vehicles: [],
+  alerts: [],
+  fetchedAt: null,
+  live: false,
+  unavailable: false,
+  area: null,
+  indexReady: false,
+};
 
 export default function useEtsLiveTransit(enabled) {
   const [state, setState] = useState(EMPTY);
@@ -23,6 +31,8 @@ export default function useEtsLiveTransit(enabled) {
         fetchedAt: data?.fetched_at || null,
         live,
         unavailable: !live,
+        area: Array.isArray(data?.area) ? data.area : null,
+        indexReady: Boolean(data?.index_ready),
       });
     } catch (_error) {
       // A quiet line, never a spinner or an error state.

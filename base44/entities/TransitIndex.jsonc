@@ -1,0 +1,59 @@
+{
+  "name": "TransitIndex",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "number",
+      "description": "Build identifier (epoch milliseconds)"
+    },
+    "built_at": {
+      "type": "string",
+      "description": "When this build was made, ISO 8601"
+    },
+    "file_url": {
+      "type": "string",
+      "description": "Public storage URL of the gzipped compact schedule index"
+    },
+    "bytes": {
+      "type": "number",
+      "description": "Compressed size of the stored index"
+    },
+    "counts": {
+      "type": "object",
+      "description": "How many routes, stops, trips and route patterns the build holds"
+    },
+    "area": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "description": "Service area of the stop network: minLat, maxLat, minLng, maxLng"
+    },
+    "source": {
+      "type": "string",
+      "description": "URL the schedule was downloaded from"
+    }
+  },
+  "required": [
+    "version",
+    "file_url"
+  ],
+  "rls": {
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "read": {},
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

@@ -3,17 +3,16 @@ import { useLanguage } from '@/lib/i18n/LanguageProvider';
 
 const PORTAL_URL = 'https://data.edmonton.ca/';
 
-// The strip above the transit map: active service alerts as supplied by the
-// city, the open-data credit with the time of the last update, or one quiet
-// line when the feed is unavailable. Nothing here spins or shows an error.
-export default function EtsLiveStrip({ alerts = [], fetchedAt, unavailable }) {
+// The strip above the transit map: active service alerts as supplied by the city,
+// with each route number as a chip that draws that route, the open-data credit
+// with the time of the last update, or one quiet line when the feed is
+// unavailable. Nothing here spins or shows an error.
+export default function EtsLiveStrip({ alerts = [], fetchedAt, unavailable, onRouteSelect, selectedRoute }) {
   const { t } = useLanguage();
 
   if (unavailable) {
     return (
-      <p className="px-4 pt-2 text-[11px] leading-snug text-muted-foreground">
-        {t('transitLive.unavailable')}
-      </p>
+      <p className="px-4 pt-2 text-[11px] leading-snug text-muted-foreground">{t('transitLive.unavailable')}</p>
     );
   }
 
@@ -36,17 +35,28 @@ export default function EtsLiveStrip({ alerts = [], fetchedAt, unavailable }) {
             {alerts.map((alert, index) => (
               <li key={alert.id || index} className="text-[11px] leading-snug">
                 <div className="flex flex-wrap items-center gap-1">
-                  {(alert.route_ids || []).map((route) => (
-                    <span
-                      key={route}
-                      className="rounded-md bg-amber-950/10 px-1.5 py-0.5 text-[10px] font-bold"
-                    >
-                      {route}
-                    </span>
-                  ))}
-                  {alert.effect && alert.effect !== 'unknown' && (
+                  {(alert.routes || []).map((route) => {
+                    const active = selectedRoute === route.id;
+                    return (
+                      <button
+                        key={route.id}
+                        type="button"
+                        onClick={() => onRouteSelect?.(route.id)}
+                        aria-pressed={active}
+                        title={t('transitLive.showRoute', { route: route.short })}
+                        className={
+                          active
+                            ? 'rounded-md bg-amber-950 px-1.5 py-0.5 text-[10px] font-bold text-amber-50'
+                            : 'rounded-md bg-amber-950/10 px-1.5 py-0.5 text-[10px] font-bold hover:bg-amber-950/20'
+                        }
+                      >
+                        {route.short}
+                      </button>
+                    );
+                  })}
+                  {alert.effect && (
                     <span className="rounded-md bg-amber-950/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase">
-                      {alert.effect}
+                      {t(`transitLive.effect.${alert.effect}`)}
                     </span>
                   )}
                 </div>

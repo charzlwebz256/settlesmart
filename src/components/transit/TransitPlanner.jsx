@@ -24,6 +24,7 @@ import { formatMinutes } from '@/lib/duration';
 import EtsLiveStrip from '@/components/transit/EtsLiveStrip';
 import LiveBusCard from '@/components/transit/LiveBusCard';
 import useEtsLiveTransit from '@/hooks/useEtsLiveTransit';
+import { useEtsRouteShape, useEtsStops } from '@/hooks/useEtsIndex';
 import { busKey } from '@/lib/etsLive';
 
 const MODES = [
@@ -33,9 +34,11 @@ const MODES = [
   { id: 'bicycling', label: 'Bike', icon: Bike },
 ];
 
-// A stable empty list, so the map's bus layer is not rebuilt on every render in
+// Stable empty lists, so the map's live layers are not rebuilt on every render in
 // cities that have no live feed.
 const NO_VEHICLES = [];
+const NO_STOPS = [];
+const NO_SHAPE = [];
 
 const REVERSE_AFTER_M = 25;
 const RELOAD_STOPS_AFTER_M = 400;
@@ -80,6 +83,11 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   const isEdmonton = viewCity === 'Edmonton';
   const live = useEtsLiveTransit(isEdmonton);
   const [selectedBusKey, setSelectedBusKey] = useState(null);
+  // A route tapped on an alert chip is drawn from the daily schedule index, and
+  // the network's stops are fetched only while the stops toggle is on.
+  const [selectedRoute, setSelectedRoute] = useState(null);
+  const etsStops = useEtsStops(isEdmonton && showStops);
+  const routeShape = useEtsRouteShape(isEdmonton ? selectedRoute : null);
   const [mapFocus, setMapFocus] = useState(null);
   const [selectedPin, setSelectedPin] = useState(null);
 
@@ -415,6 +423,8 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
           alerts={live.alerts}
           fetchedAt={live.fetchedAt}
           unavailable={live.unavailable}
+          onRouteSelect={(routeId) => setSelectedRoute((current) => (current === routeId ? null : routeId))}
+          selectedRoute={selectedRoute}
         />
       )}
     <div
@@ -453,7 +463,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
           nearbyStops={mapStops}
           busStations={activeRoute?.nearby_bus_stations || []}
           showStops={showStops}
-          stopsLoading={stopsLoading}
+          stopsLoading={stopsLoading || etsStops.loading}
           onToggleStops={toggleStops}
           onPickDestination={pickDestination}
           onStopSelect={walkToStop}
@@ -466,6 +476,9 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
             setSelectedPin(null);
           }}
           liveVehicles={isEdmonton ? live.vehicles : NO_VEHICLES}
+          indexStops={isEdmonton ? etsStops.stops : NO_STOPS}
+          routeShape={isEdmonton ? routeShape.shape : NO_SHAPE}
+          serviceArea={isEdmonton ? live.area : null}
           focus={mapFocus}
           onLocate={requestOnce}
           locating={locating}

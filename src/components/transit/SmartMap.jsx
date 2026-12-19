@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils';
 import { loadGoogleMaps, onMapsAuthFailure } from '@/lib/googleMaps';
 import { bearingBetween, distanceMeters } from '@/lib/geo';
 import DirectionArrow from '@/components/transit/DirectionArrow';
-import { busKey } from '@/lib/etsLive';
+import { busKey, isDim, shortLabel } from '@/lib/etsLive';
 
 const MAP_TYPES = [
   { id: 'roadmap', label: 'Map', icon: MapIcon },
@@ -25,6 +25,9 @@ const MAP_TYPES = [
 
 const FALLBACK_CENTER = { lat: 53.5461, lng: -113.4938 };
 const SAFE_BOTTOM = 'calc(1rem + env(safe-area-inset-bottom))';
+// Stable empty layers, so the map is not rebuilt on every render.
+const NO_STOPS = [];
+const NO_SHAPE = [];
 
 // Zoom tracks the reported accuracy: the tighter the fix, the closer the view.
 function zoomForAccuracy(accuracy) {
@@ -79,14 +82,29 @@ function stopIcon(maps) {
   );
 }
 
-// A live Edmonton bus: a teal rounded square with a bus glyph, so it reads as a
-// vehicle at a glance and never as one of the service locations.
-function busIcon(maps) {
-  return svgIcon(
-    maps,
-    `<svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 30 30"><rect x="1.5" y="1.5" width="27" height="27" rx="8" fill="#0f766e" stroke="#ffffff" stroke-width="2.5"/><g fill="#ffffff"><rect x="8" y="8" width="14" height="10" rx="2"/><rect x="10.5" y="10" width="4" height="3.5" rx="1" fill="#0f766e"/><rect x="15.5" y="10" width="4" height="3.5" rx="1" fill="#0f766e"/><circle cx="10.5" cy="20.5" r="1.8"/><circle cx="19.5" cy="20.5" r="1.8"/></g></svg>`,
-    30
-  );
+// A live Edmonton bus: an arrow turned to the bearing it reports and filled with
+// its route colour, so direction and route read at a glance. A bus that has not
+// reported for 30 seconds is drawn faded instead.
+function busIconFor(maps, cache, vehicle, dim) {
+  const color = vehicle?.route_color || '#0f766e';
+  const bearing = Number.isFinite(vehicle?.bearing) ? vehicle.bearing : 0;
+  const bucket = (Math.round((((bearing % 360) + 360) % 360) / 5) * 5) % 360;
+  const key = `${color}|${dim ? 1 : 0}|${bucket}`;
+  const cached = cache.get(key);
+  if (cached) return cached;
+
+  const icon = {
+    path: maps.SymbolPath.FORWARD_CLOSED_ARROW,
+    scale: dim ? 3.2 : 4.2,
+    fillColor: color,
+    fillOpacity: dim ? 0.4 : 1,
+    strokeColor: '#ffffff',
+    strokeWeight: dim ? 1 : 1.6,
+    rotation: bucket,
+    anchor: new maps.Point(0, 2),
+  };
+  cache.set(key, icon);
+  return icon;
 }
 
 // Google Maps surface with live location, accuracy radius and touch-friendly controls.
@@ -102,6 +120,9 @@ export default function SmartMap({
   nearbyStops = [],
   busStations = [],
   liveVehicles = [],
+  indexStops = NO_STOPS,
+  routeShape = NO_SHAPE,
+  serviceArea,
   showStops,
   stopsLoading,
   onToggleStops,
@@ -122,6 +143,10 @@ export default function SmartMap({
   const overlays = useRef({ user: null, accuracy: null, route: null, routeLines: [], routeStops: [], points: [] });
   // Live buses are moved, never redrawn, so a refresh does not make them blink.
   const busMarkers = useRef(new Map());
+  const busIcons = useRef(new Map());
+  // The stops layer and the drawn route shape.
+  const stopsLayer = useRef(null);
+  const routeShapeLine = useRef(null);
   // Follow me keeps the rider in view until they take the map by hand.
   const handlers = useRef({ onPickDestination, onStopSelect, onPinSelect, onVehicleSelect });
   handlers.current = { onPickDestination, onStopSelect, onPinSelect, onVehicleSelect };
@@ -169,6 +194,9 @@ export default function SmartMap({
     if (containerRef.current) containerRef.current.innerHTML = '';
     overlays.current = { user: null, accuracy: null, route: null, routeLines: [], routeStops: [], points: [] };
     busMarkers.current.clear();
+    busIcons.current.clear();
+    stopsLayer.current = null;
+    routeShapeLine.current = null;
     mapRef.current = null;
     mapsRef.current = null;
     autoRetried.current = false;
@@ -310,7 +338,8 @@ export default function SmartMap({
       points.push(marker);
     }
 
-    if (showStops) {
+    // The nearby list is only drawn when the full network layer is not in use.
+    if (showStops && indexStops.length === 0) {
       nearbyStops
         .filter((stop) => Number.isFinite(stop.lat) && Number.isFinite(stop.lng))
         .slice(0, 80)
@@ -332,34 +361,39 @@ export default function SmartMap({
       });
 
     overlays.current.points = points;
-  }, [ready, startCoords?.join(','), endCoords?.join(','), showStops, nearbyStops, busStations]);
+  }, [ready, startCoords?.join(','), endCoords?.join(','), showStops, nearbyStops, busStations, indexStops.length]);
 
-  // Live Edmonton buses: one marker per vehicle, moved on every refresh and
-  // removed as soon as the feed stops reporting it.
+  // Live Edmonton buses: one marker per vehicle, turned to its bearing, moved on
+  // every refresh and removed as soon as the feed stops reporting it.
   useEffect(() => {
     if (!ready || !mapRef.current) return;
     const maps = mapsRef.current;
     const map = mapRef.current;
-    const icon = busIcon(maps);
     const seen = new Set();
 
     (liveVehicles || []).forEach((vehicle) => {
       if (!Number.isFinite(vehicle?.latitude) || !Number.isFinite(vehicle?.longitude)) return;
       const key = busKey(vehicle);
       seen.add(key);
+      const dim = isDim(vehicle);
+      const icon = busIconFor(maps, busIcons.current, vehicle, dim);
+      const title = shortLabel(vehicle);
       let marker = busMarkers.current.get(key);
       if (!marker) {
         marker = new maps.Marker({
           map,
           position: { lat: vehicle.latitude, lng: vehicle.longitude },
           icon,
-          zIndex: 60,
-          title: vehicle.route_id ? `Route ${vehicle.route_id}` : 'Bus',
+          zIndex: dim ? 40 : 60,
+          title,
         });
         marker.addListener('click', () => handlers.current.onVehicleSelect?.(marker.currentVehicle));
         busMarkers.current.set(key, marker);
       } else {
         marker.setPosition({ lat: vehicle.latitude, lng: vehicle.longitude });
+        marker.setIcon(icon);
+        marker.setZIndex(dim ? 40 : 60);
+        marker.setTitle(title);
       }
       marker.currentVehicle = vehicle;
     });
@@ -371,6 +405,76 @@ export default function SmartMap({
     });
   }, [ready, liveVehicles]);
 
+  // Every stop in the network, drawn from the schedule index. One data layer
+  // holds thousands of points without thousands of overlays.
+  useEffect(() => {
+    if (!ready || !mapRef.current) return;
+    if (stopsLayer.current) {
+      stopsLayer.current.setMap(null);
+      stopsLayer.current = null;
+    }
+    if (!showStops || !indexStops.length) return;
+
+    const maps = mapsRef.current;
+    const layer = new maps.Data({ map: mapRef.current });
+    layer.addGeoJson({
+      type: 'FeatureCollection',
+      features: indexStops
+        .filter((stop) => Number.isFinite(stop.lat) && Number.isFinite(stop.lng))
+        .map((stop) => ({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [stop.lng, stop.lat] },
+          properties: { name: stop.name || 'Transit stop' },
+        })),
+    });
+    layer.setStyle({
+      icon: {
+        path: maps.SymbolPath.CIRCLE,
+        scale: 3,
+        fillColor: '#0ea5e9',
+        fillOpacity: 0.9,
+        strokeColor: '#ffffff',
+        strokeWeight: 1,
+      },
+    });
+    layer.addListener('click', (event) => {
+      const point = event.feature.getGeometry().get();
+      handlers.current.onPinSelect?.({
+        type: 'stop',
+        name: event.feature.getProperty('name') || 'Transit stop',
+        lat: point.lat(),
+        lng: point.lng(),
+      });
+    });
+    stopsLayer.current = layer;
+  }, [ready, showStops, indexStops]);
+
+  // A route chosen from an alert chip: its stop sequence, in order, framed in full.
+  useEffect(() => {
+    if (!ready || !mapRef.current) return;
+    if (routeShapeLine.current) {
+      routeShapeLine.current.setMap(null);
+      routeShapeLine.current = null;
+    }
+    if (!routeShape || routeShape.length < 2) return;
+
+    const maps = mapsRef.current;
+    const map = mapRef.current;
+    const path = routeShape.map(([lat, lng]) => ({ lat, lng }));
+    routeShapeLine.current = new maps.Polyline({
+      map,
+      path,
+      strokeColor: '#7c3aed',
+      strokeWeight: 5,
+      strokeOpacity: 0.9,
+      zIndex: 30,
+    });
+    const bounds = new maps.LatLngBounds();
+    path.forEach((point) => bounds.extend(point));
+    map.fitBounds(bounds, fitPadding());
+    setCentred(true);
+  }, [ready, routeShape]);
+
   // A city chosen from the sidebar moves the map there, and the view stays put
   // instead of snapping back to the GPS fix.
   useEffect(() => {
@@ -380,6 +484,19 @@ export default function SmartMap({
     setFollow(false);
     setCentred(true);
   }, [ready, focus?.id]);
+
+  // Edmonton is framed as its whole service area, so no live bus sits off screen.
+  useEffect(() => {
+    if (!ready || !mapRef.current || !serviceArea || serviceArea.length !== 4) return;
+    const maps = mapsRef.current;
+    const [south, north, west, east] = serviceArea;
+    mapRef.current.fitBounds(
+      new maps.LatLngBounds({ lat: south, lng: west }, { lat: north, lng: east }),
+      fitPadding()
+    );
+    setFollow(false);
+    setCentred(true);
+  }, [ready, serviceArea?.join(',')]);
 
   // Planned journey: every leg in its own style, its stops, framed in full.
   useEffect(() => {
