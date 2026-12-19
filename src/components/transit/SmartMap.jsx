@@ -117,6 +117,29 @@ function busGlyphIcon(maps, cache, color, dim, rotation) {
   return icon;
 }
 
+// Buses on the same route sitting together: one pill with the route number and a
+// small count, so a busy stop reads as "907 · 3" instead of three stacked glyphs.
+function clusterIcon(maps, cache, color, dim, label, count) {
+  const key = `cluster|${color}|${dim ? 1 : 0}|${label}|${count}`;
+  const cached = cache.get(key);
+  if (cached) return cached;
+
+  const safeLabel = String(label || 'Bus').replace(/[<>&"']/g, '');
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">` +
+    `<g opacity="${dim ? 0.45 : 1}">` +
+    `<rect x="3" y="15" width="31" height="22" rx="10" fill="rgba(0,0,0,0.22)"/>` +
+    `<rect x="3" y="13" width="31" height="22" rx="10" fill="${color}" stroke="#ffffff" stroke-width="2.2"/>` +
+    `<text x="18.5" y="28.5" text-anchor="middle" font-family="Inter,Helvetica,Arial,sans-serif" font-size="13" font-weight="700" fill="#ffffff">${safeLabel}</text>` +
+    `<circle cx="36" cy="14" r="9" fill="#111827" stroke="#ffffff" stroke-width="2.2"/>` +
+    `<text x="36" y="18" text-anchor="middle" font-family="Inter,Helvetica,Arial,sans-serif" font-size="11" font-weight="700" fill="#ffffff">${count}</text>` +
+    `</g></svg>`;
+
+  const icon = svgIcon(maps, svg, 44);
+  cache.set(key, icon);
+  return icon;
+}
+
 // Google Maps surface with live location, accuracy radius and touch-friendly controls.
 export default function SmartMap({
   userPosition,
@@ -130,6 +153,7 @@ export default function SmartMap({
   nearbyStops = [],
   busStations = [],
   liveVehicles = [],
+  busClusters = [],
   busShapes = {},
   indexStops = NO_STOPS,
   routeShape = NO_SHAPE,
@@ -142,6 +166,7 @@ export default function SmartMap({
   onStopSelect,
   onPinSelect,
   onVehicleSelect,
+  onClusterExpand,
   focus,
   onLocate,
   locating,
@@ -166,8 +191,8 @@ export default function SmartMap({
   const stopsLayer = useRef(null);
   const routeShapeLine = useRef(null);
   // Follow me keeps the rider in view until they take the map by hand.
-  const handlers = useRef({ onPickDestination, onStopSelect, onPinSelect, onVehicleSelect, onZoomChange });
-  handlers.current = { onPickDestination, onStopSelect, onPinSelect, onVehicleSelect, onZoomChange };
+  const handlers = useRef({ onPickDestination, onStopSelect, onPinSelect, onVehicleSelect, onClusterExpand, onZoomChange });
+  handlers.current = { onPickDestination, onStopSelect, onPinSelect, onVehicleSelect, onClusterExpand, onZoomChange };
 
   const [ready, setReady] = useState(false);
   const [failure, setFailure] = useState(null);
@@ -413,12 +438,16 @@ export default function SmartMap({
     }
   }, [ready, startCoords?.join(','), endCoords?.join(','), showStops, nearbyStops, busStations, indexStops.length]);
 
-  // The bus glyph is redrawn only when its route colour, faded state or heading
-  // changes, never on every frame.
+  // The glyph is redrawn only when its route colour, faded state, heading or
+  // count changes, never on every frame.
   const drawBus = (marker, entry) => {
     const maps = mapsRef.current;
     if (!maps || !marker || !entry) return;
-    marker.setIcon(busGlyphIcon(maps, busIcons.current, entry.color, entry.dim, entry.rotation));
+    marker.setIcon(
+      entry.cluster
+        ? clusterIcon(maps, busIcons.current, entry.color, entry.dim, entry.label, entry.count)
+        : busGlyphIcon(maps, busIcons.current, entry.color, entry.dim, entry.rotation)
+    );
   };
 
   // One frame loop for every bus: each one glides along the road between its last
@@ -527,9 +556,10 @@ export default function SmartMap({
     entry.duration = Math.min(BUS_ANIM_MAX_MS, Math.max(BUS_ANIM_MIN_MS, (length / speed) * 1000));
   };
 
-  // Live Edmonton buses: one marker per vehicle, moving along its own road, and
-  // removed as soon as the feed stops reporting it. A report without a real
-  // position is counted and skipped; the rest of the fleet keeps moving.
+  // Live Edmonton buses: one marker per vehicle, or one counted marker where a
+  // group on the same route and direction sits together. The individual buses
+  // glide along their own road; a merged marker is simply placed. A report
+  // without a real position is counted and skipped.
   useEffect(() => {
     if (!ready || !mapRef.current) return;
     let skipped = 0;
@@ -539,30 +569,52 @@ export default function SmartMap({
       const now = Date.now();
       const seen = new Set();
 
-      (liveVehicles || []).forEach((vehicle) => {
-        if (!isValidLatLng(vehicle?.latitude, vehicle?.longitude)) {
+      (busClusters || []).forEach((cluster) => {
+        const merged = Boolean(cluster?.merged) && cluster.count > 1;
+        if (!isValidLatLng(cluster?.lat, cluster?.lng)) {
           skipped += 1;
           return;
         }
-        const key = busKey(vehicle);
+        const key = merged ? `cluster:${cluster.key}` : busKey(cluster.vehicle);
         seen.add(key);
-        const dim = isDim(vehicle);
-        const color = vehicle?.route_color || '#0f766e';
-        const target = { lat: vehicle.latitude, lng: vehicle.longitude };
+        const dim = Boolean(cluster.dim);
+        const color = cluster.color || '#0f766e';
+        const label = cluster.label || 'Bus';
+        const count = merged ? cluster.count : 1;
+        const title = merged ? `${label} · ${count} buses here` : shortLabel(cluster.vehicle);
+        const target = { lat: cluster.lat, lng: cluster.lng };
         let marker = busMarkers.current.get(key);
 
         if (!marker) {
-          const rotation = Number.isFinite(vehicle?.bearing)
-            ? (Math.round(vehicle.bearing / 10) * 10) % 360
-            : 0;
+          const rotation = merged
+            ? 0
+            : Number.isFinite(cluster.vehicle?.bearing)
+              ? (Math.round(cluster.vehicle.bearing / 10) * 10) % 360
+              : 0;
           marker = new maps.Marker({
             map,
             position: target,
-            icon: busGlyphIcon(maps, busIcons.current, color, dim, rotation),
+            icon: merged
+              ? clusterIcon(maps, busIcons.current, color, dim, label, count)
+              : busGlyphIcon(maps, busIcons.current, color, dim, rotation),
             zIndex: dim ? 40 : 60,
-            title: shortLabel(vehicle),
+            title,
           });
-          marker.addListener('click', () => handlers.current.onVehicleSelect?.(marker.currentVehicle));
+          // A merged marker is a question ("which buses?"): a tap moves one step
+          // closer and separates the group into the buses it holds.
+          marker.addListener('click', () => {
+            const group = marker.currentCluster;
+            if (group) {
+              const currentMap = mapRef.current;
+              if (currentMap) {
+                currentMap.setZoom(Math.min(19, (currentMap.getZoom() || 15) + 1));
+                setFollow(false);
+              }
+              handlers.current.onClusterExpand?.(group.key);
+              return;
+            }
+            handlers.current.onVehicleSelect?.(marker.currentVehicle);
+          });
           busMarkers.current.set(key, marker);
           busMotion.current.set(key, {
             marker,
@@ -573,23 +625,42 @@ export default function SmartMap({
             rotation,
             color,
             dim,
+            cluster: merged,
+            label,
+            count,
           });
         } else {
           marker.setZIndex(dim ? 40 : 60);
-          marker.setTitle(shortLabel(vehicle));
-          planBus(key, marker, target, vehicle, now);
+          marker.setTitle(title);
+          if (merged) {
+            const current = busMotion.current.get(key);
+            if (current) current.path = null;
+            marker.setPosition(target);
+          } else {
+            planBus(key, marker, target, cluster.vehicle, now);
+          }
         }
 
         const entry = busMotion.current.get(key);
         if (entry) {
-          if (entry.dim !== dim || entry.color !== color) {
+          if (
+            entry.dim !== dim ||
+            entry.color !== color ||
+            entry.cluster !== merged ||
+            entry.count !== count ||
+            entry.label !== label
+          ) {
             entry.dim = dim;
             entry.color = color;
+            entry.cluster = merged;
+            entry.count = count;
+            entry.label = label;
             drawBus(marker, entry);
           }
-          entry.vehicle = vehicle;
+          entry.vehicle = cluster.vehicle;
         }
-        marker.currentVehicle = vehicle;
+        marker.currentCluster = merged ? cluster : null;
+        marker.currentVehicle = merged ? null : cluster.vehicle;
       });
 
       busMarkers.current.forEach((marker, key) => {
@@ -609,7 +680,7 @@ export default function SmartMap({
     if (skipped > 0) {
       console.warn(`Transit map: skipped ${skipped} bus report(s) without a usable position.`);
     }
-  }, [ready, liveVehicles, busShapes]);
+  }, [ready, busClusters, busShapes]);
 
   // Every stop in the network, drawn from the schedule index. One data layer
   // holds thousands of points without thousands of overlays.

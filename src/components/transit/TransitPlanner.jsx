@@ -28,6 +28,7 @@ import useEtsLiveTransit from '@/hooks/useEtsLiveTransit';
 import useBusShapes from '@/hooks/useBusShapes';
 import { useEtsRouteShape, useEtsStops } from '@/hooks/useEtsIndex';
 import { busKey } from '@/lib/etsLive';
+import { clusterVehicles } from '@/lib/busClusters';
 import JourneySearch from '@/components/transit/JourneySearch';
 import JourneyTimeline from '@/components/transit/JourneyTimeline';
 import JourneyOverview from '@/components/transit/JourneyOverview';
@@ -635,6 +636,30 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   // The road each visible bus is driving, so its marker follows the street.
   const busShapes = useBusShapes(mapVehicles, isEdmonton);
 
+  // Buses on the same route and direction that sit together share one counted
+  // marker, until the rider taps it open. The bus being followed always stays on
+  // its own, so following keeps working.
+  const [expandedClusters, setExpandedClusters] = useState(() => new Set());
+  const busClusters = useMemo(
+    () =>
+      clusterVehicles(mapVehicles, {
+        expanded: expandedClusters,
+        keepSeparate: tracked?.vehicle ? busKey(tracked.vehicle) : null,
+      }),
+    [mapVehicles, expandedClusters, tracked?.vehicle]
+  );
+
+  const expandCluster = (key) => {
+    if (!key) return;
+    setExpandedClusters((current) => {
+      const next = new Set(current);
+      next.add(key);
+      // Only the groups opened recently are worth remembering.
+      if (next.size > 30) next.delete(next.values().next().value);
+      return next;
+    });
+  };
+
   // Pulling down on the transit page fixes the position again and re-plans the trip.
   const lastRefreshRef = useRef(refreshSignal);
   useEffect(() => {
@@ -906,6 +931,8 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
             setSelectedPin(null);
           }}
           liveVehicles={mapVehicles}
+          busClusters={busClusters}
+          onClusterExpand={expandCluster}
           busShapes={busShapes}
           indexStops={isEdmonton ? etsStops.stops : NO_STOPS}
           routeShape={isEdmonton ? routeShape.shape : NO_SHAPE}
