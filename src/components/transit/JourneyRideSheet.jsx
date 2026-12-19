@@ -17,7 +17,7 @@ const PROGRAMMATIC_MS = 700;
  * dragged to half height the map stays visible, dragged up the list takes the
  * screen. The map keeps following the vehicle behind it.
  */
-export default function JourneyRideSheet({ option, vehicles, feedAt, onClose }) {
+export default function JourneyRideSheet({ option, destination, vehicles, feedAt, onClose }) {
   const { t } = useLanguage();
   const [expanded, setExpanded] = useState(true);
   const [dragHeight, setDragHeight] = useState(null);
@@ -180,6 +180,7 @@ export default function JourneyRideSheet({ option, vehicles, feedAt, onClose }) 
         <div ref={boxRef} onScroll={handleScroll} className="flex-1 overflow-y-auto px-3 pb-24">
           <RideSheetTimeline
             option={option}
+            destination={destination}
             activeIndex={active.index}
             reached={reached}
             live={Boolean(vehicle)}

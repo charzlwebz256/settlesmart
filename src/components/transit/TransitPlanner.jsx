@@ -1033,6 +1033,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
       {rideSheetOpen && journeyOption && (
         <JourneyRideSheet
           option={journeyOption}
+          destination={endInput}
           vehicles={live.vehicles}
           feedAt={live.fetchedAt}
           onClose={() => setJourneyStarted(false)}

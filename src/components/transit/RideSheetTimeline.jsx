@@ -61,7 +61,17 @@ function RideLegHeader({ leg, board }) {
 
 // Every stop of every leg on one continuous line: passed stops dimmed with a
 // tick, the next stop carrying the bus marker, and the times still to come.
-export default function RideSheetTimeline({ option, activeIndex, reached, live, vehicle, nextIndex, arrived, nextRef }) {
+export default function RideSheetTimeline({
+  option,
+  destination,
+  activeIndex,
+  reached,
+  live,
+  vehicle,
+  nextIndex,
+  arrived,
+  nextRef,
+}) {
   const { t } = useLanguage();
   if (!option) return null;
 
@@ -132,14 +142,21 @@ export default function RideSheetTimeline({ option, activeIndex, reached, live, 
         );
       })}
 
-      {arrived && (
-        <li ref={nextRef} className="relative flex items-center gap-2 py-2 pl-6">
-          <span className="absolute left-0 top-2 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-primary-foreground">
-            <Flag className="h-2.5 w-2.5" />
+      {/* The line always runs on to the destination, not just the last stop. */}
+      <li ref={arrived ? nextRef : null} className="relative flex items-start gap-2 py-2 pl-6">
+        <span className="absolute left-[7px] top-0 h-full w-0.5 bg-border" aria-hidden="true" />
+        <span className="absolute left-0 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-primary-foreground">
+          <Flag className="h-2.5 w-2.5" />
+        </span>
+        <span className="min-w-0">
+          <span className={cn('block truncate text-[12px] font-bold', arrived ? 'text-primary' : 'text-foreground')}>
+            {arrived ? t('journey.arrived') : destination || t('journey.destination')}
           </span>
-          <span className="text-[12px] font-bold text-primary">{t('journey.arrived')}</span>
-        </li>
-      )}
+          {arrived && destination && (
+            <span className="block truncate text-[10px] text-muted-foreground">{destination}</span>
+          )}
+        </span>
+      </li>
     </ol>
   );
 }

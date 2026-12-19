@@ -50,6 +50,7 @@ export const JOURNEY_EXTRA = {
     'journey.nextStop': "Next stop",
     'journey.jumpToBus': "Jump to bus",
     'journey.arrived': "You have arrived",
+    'journey.destination': "Destination",
     'journey.toPlace': "to {name}",
     'journey.boardAt': "Board at {stop} · {time}",
     'journey.rideLegName': "{stops} stops · {min} min",
