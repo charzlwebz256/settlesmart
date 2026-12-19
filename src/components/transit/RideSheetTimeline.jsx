@@ -93,6 +93,10 @@ export default function RideSheetTimeline({
               {stops.map((stop, stopIndex) => {
                 const passed = progress >= 0 && stopIndex <= progress;
                 const isNext = index === activeIndex && live && stopIndex === nextIndex;
+                // The first stop of a ride is where the rider gets on, the last
+                // is where they get off: both are named on the line itself.
+                const isBoard = stopIndex === 0;
+                const isAlight = stopIndex === stops.length - 1 && stops.length > 1;
                 const minutes = isNext ? minutesToStop(stop, vehicle) : null;
                 return (
                   <li key={`${stop.id}-${stopIndex}`} ref={isNext ? nextRef : null} className="list-none">
@@ -108,7 +112,11 @@ export default function RideSheetTimeline({
                     <span className="absolute left-0 top-1 flex h-4 w-4 items-center justify-center">
                       {isNext ? (
                         <span className="flex h-4 w-4 items-center justify-center rounded-full bg-primary text-primary-foreground ring-4 ring-primary/20">
-                          <Bus className="h-2.5 w-2.5" />
+                          <Bus className="h-2.5 w-2.5 animate-pulse" />
+                        </span>
+                      ) : isAlight ? (
+                        <span className="flex h-4 w-4 items-center justify-center rounded-full bg-accent text-accent-foreground">
+                          <Flag className="h-2.5 w-2.5" />
                         </span>
                       ) : passed ? (
                         <Check className="h-3 w-3 text-primary/60" />
@@ -130,6 +138,16 @@ export default function RideSheetTimeline({
                           <Bus className="h-2.5 w-2.5" />
                           {t('journey.nextStop')}
                           {Number.isFinite(minutes) ? ` · ${t('journey.minShort', { min: minutes })}` : ''}
+                        </span>
+                      )}
+                      {isBoard && !isAlight && (
+                        <span className="mt-0.5 block text-[10px] font-bold uppercase tracking-wide text-primary">
+                          {t('journey.boardHere')}
+                        </span>
+                      )}
+                      {isAlight && (
+                        <span className="mt-0.5 block text-[10px] font-bold uppercase tracking-wide text-accent">
+                          {t('journey.getOffHere')}
                         </span>
                       )}
                     </span>

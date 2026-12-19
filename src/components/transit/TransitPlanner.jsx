@@ -24,6 +24,7 @@ import { formatMinutes } from '@/lib/duration';
 import EtsLiveStrip from '@/components/transit/EtsLiveStrip';
 import LiveBusCard from '@/components/transit/LiveBusCard';
 import useEtsLiveTransit from '@/hooks/useEtsLiveTransit';
+import useRidePath from '@/hooks/useRidePath';
 import { useEtsRouteShape, useEtsStops } from '@/hooks/useEtsIndex';
 import { busKey } from '@/lib/etsLive';
 import JourneySearch from '@/components/transit/JourneySearch';
@@ -108,7 +109,10 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   // Live Edmonton buses and service alerts, only while Edmonton is the city on
   // the map: every other city keeps the schedule view and sees no live section.
   const isEdmonton = viewCity === 'Edmonton';
-  const live = useEtsLiveTransit(isEdmonton);
+  // Declared here so the live feed can ask for positions more often while a
+  // journey is actually being ridden.
+  const [journeyStarted, setJourneyStarted] = useState(false);
+  const live = useEtsLiveTransit(isEdmonton, journeyStarted ? 20000 : undefined);
   const [selectedBusKey, setSelectedBusKey] = useState(null);
   // A route tapped on an alert chip is drawn from the daily schedule index, and
   // the network's stops are fetched only while the stops toggle is on.
@@ -133,7 +137,6 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   const [toSearching, setToSearching] = useState(false);
   const [journey, setJourney] = useState({ options: [], loading: false, error: null });
   const [journeyIndex, setJourneyIndex] = useState(0);
-  const [journeyStarted, setJourneyStarted] = useState(false);
   const [journeySaved, setJourneySaved] = useState(false);
   // The detail view replaces the planner until it is closed, and Start switches
   // the map into follow mode on the bus itself.
@@ -615,11 +618,33 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     };
   }, [journeyOption, live.vehicles, live.fetchedAt]);
 
-  // Only the schedule's own stop positions are drawn, never a road the city
-  // does not describe.
+  // The road the followed bus actually drives, fetched once per ride: the marker
+  // and the drawn route both use it instead of jumping between stops.
+  const ridePath = useRidePath(journeyOpen ? journeyBus?.leg || null : null);
+
+  // The journey is drawn on that road when it is known, and through the stops
+  // when it is not.
   const journeyMapLegs = useMemo(
-    () => (journeyOpen ? buildJourneyMapLegs(journeyOption, effectiveStart, endCoords) : []),
-    [journeyOpen, journeyOption, effectiveStart?.lat, effectiveStart?.lng, endCoords?.join(',')]
+    () =>
+      journeyOpen
+        ? buildJourneyMapLegs(
+            journeyOption,
+            effectiveStart,
+            endCoords,
+            ridePath.path.length > 1 && journeyBus?.leg
+              ? { pattern: journeyBus.leg.pattern, path: ridePath.path }
+              : null
+          )
+        : [],
+    [
+      journeyOpen,
+      journeyOption,
+      effectiveStart?.lat,
+      effectiveStart?.lng,
+      endCoords?.join(','),
+      ridePath.path,
+      journeyBus?.leg?.pattern,
+    ]
   );
 
   // The stop list only opens over the map for a journey that has a ride in it.
@@ -855,6 +880,8 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
           liveVehicles={isEdmonton ? nearby.buses : NO_VEHICLES}
           indexStops={isEdmonton ? etsStops.stops : NO_STOPS}
           routeShape={isEdmonton ? routeShape.shape : NO_SHAPE}
+          busPath={journeyStarted ? ridePath.path : NO_SHAPE}
+          smoothBus={journeyStarted}
           onLocate={requestOnce}
           locating={locating}
           navigating={navigating}

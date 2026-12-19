@@ -3,6 +3,7 @@
 // position: with no fresh report the leg stays on its scheduled stop.
 import { distanceMeters } from '@/lib/geo';
 import { reportedAgo } from '@/lib/etsLive';
+import { clockLabel } from '@/lib/edmontonTime';
 
 // A position older than this is not where the bus is any more.
 export const STALE_S = 90;
@@ -98,4 +99,31 @@ export function formatDistance(metres) {
   if (!Number.isFinite(value) || value <= 0) return '';
   if (value < 1000) return `${Math.round(value)} m`;
   return `${(value / 1000).toFixed(1)} km`;
+}
+
+// How many stops are still to ride after the one the bus is at.
+export function stopsRemaining(stops, reached) {
+  const total = (stops || []).length;
+  if (!total) return 0;
+  const at = Math.max(0, Math.min(total - 1, reached));
+  return Math.max(0, total - 1 - at);
+}
+
+// The minutes left on the bus, read from the timetable's own time at the stop
+// being ridden to. Wraps past midnight, so a late bus is never a negative count.
+export function minutesToArrival(stops, nowSeconds) {
+  const alight = stops?.[stops.length - 1];
+  const target = clockSeconds(alight?.at);
+  if (target === null || !Number.isFinite(nowSeconds)) return null;
+  let diff = target - nowSeconds;
+  if (diff < -6 * 3600) diff += 24 * 3600;
+  return Math.max(0, Math.round(diff / 60));
+}
+
+// The arrival the live position implies: what is left on the bus plus the walk
+// at the other end, counted from now rather than from the printed timetable.
+export function estimatedArrival(stops, nowSeconds, walkMinutes = 0) {
+  const left = minutesToArrival(stops, nowSeconds);
+  if (left === null) return null;
+  return clockLabel(nowSeconds + (left + (Number(walkMinutes) || 0)) * 60);
 }

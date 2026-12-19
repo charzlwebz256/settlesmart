@@ -47,7 +47,7 @@ export function journeyLegPoints(option, startValue, endValue) {
   return points;
 }
 
-export function buildJourneyMapLegs(option, startValue, endValue) {
+export function buildJourneyMapLegs(option, startValue, endValue, ride = null) {
   if (!option) return [];
   const legs = option.legs || [];
   const out = [];
@@ -64,15 +64,19 @@ export function buildJourneyMapLegs(option, startValue, endValue) {
 
     if (leg.kind === 'ride') {
       const stops = (leg.stops || []).filter((stop) => point(stop));
-      if (stops.length > 1) {
+      // The ride is drawn on the road it drives when the road is known, and
+      // through its stops when it is not.
+      const road =
+        ride && ride.pattern && leg.pattern === ride.pattern && ride.path?.length > 1 ? ride.path : null;
+      if (road || stops.length > 1) {
         out.push({
           kind: 'bus',
-          path: stops.map((stop) => pair(point(stop))),
+          path: road || stops.map((stop) => pair(point(stop))),
           color: color || '#1a73e8',
           intermediate_stops: stops,
         });
-        cursor = point(stops[stops.length - 1]);
       }
+      if (stops.length > 0) cursor = point(stops[stops.length - 1]);
       return;
     }
 

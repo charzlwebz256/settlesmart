@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { LocateFixed, Radio } from 'lucide-react';
-import { agoText, findLiveVehicle, headsignLabel, nearestStopIndex } from '@/lib/journeyLive';
+import { agoText, findLiveVehicle, minutesToStop, nearestStopIndex } from '@/lib/journeyLive';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
 import RideSheetTimeline from './RideSheetTimeline';
 import RideStopDetail from './RideStopDetail';
+import JourneyLiveProgress from './JourneyLiveProgress';
+import JourneyAlertBanner from './JourneyAlertBanner';
 
 // Half height keeps the map in view, full height gives the list.
 const HALF_VH = 54;
@@ -64,6 +66,33 @@ export default function JourneyRideSheet({ option, destination, vehicles, feedAt
   const arrived = stops.length > 0 && reached >= stops.length - 1;
   const board = active && option?.legs?.[active.index - 1]?.kind === 'board' ? option.legs[active.index - 1] : null;
   const ago = vehicle ? agoText(t, vehicle) : null;
+  // The walk that gets the rider to the stop, and the one at the other end.
+  const walkToBoard = active && option?.legs?.[active.index - 2]?.kind === 'walk' ? option.legs[active.index - 2] : null;
+  const lastLeg = option?.legs?.[option.legs.length - 1];
+  const finalWalk = lastLeg?.kind === 'walk' ? lastLeg : null;
+
+  // What the rider needs to know right now, from the live position alone: the
+  // bus on its way, the stop before theirs, and the stop where they get off.
+  const alert = useMemo(() => {
+    if (!vehicle || !stops.length) return null;
+    // Still on its way to the boarding stop: say how far off it is.
+    if (reached <= 0) {
+      const minutes = minutesToStop(stops[0], vehicle);
+      if (Number.isFinite(minutes) && minutes <= 5) {
+        return { tone: 'info', title: t('journey.alertBusNear', { min: minutes }), detail: stops[0].name };
+      }
+      return null;
+    }
+    const alight = stops[stops.length - 1];
+    const left = stops.length - 1 - reached;
+    if (left <= 0) {
+      return { tone: 'arrive', title: t('journey.alertGetOffNow'), detail: t('journey.alertGetOffDetail', { stop: alight.name }) };
+    }
+    if (left === 1) {
+      return { tone: 'warn', title: t('journey.alertNextStop'), detail: t('journey.alertGetOffDetail', { stop: alight.name }) };
+    }
+    return null;
+  }, [vehicle, reached, stops, t]);
 
   const scrollToNext = (behavior) => {
     const box = boxRef.current;
@@ -145,35 +174,29 @@ export default function JourneyRideSheet({ option, destination, vehicles, feedAt
           <span className="h-1.5 w-10 rounded-full bg-muted-foreground/30" aria-hidden="true" />
         </div>
 
-        <header className="flex items-start gap-2 border-b border-border/50 px-3 pb-2">
-          <span
-            className="mt-0.5 flex-shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold text-white"
-            style={{ backgroundColor: board?.route_color || '#1a73e8' }}
-          >
-            {board?.route_short || '—'}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[13px] font-bold text-foreground">
-              {headsignLabel(board) || board?.route_long || ''}
-            </p>
-            <p className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] font-semibold">
-              {vehicle ? (
-                <>
-                  <Radio className="h-2.5 w-2.5 text-primary" />
-                  <span className="text-primary">{t('journey.liveUpdated', { ago: ago || '' })}</span>
-                </>
-              ) : (
-                <span className="text-muted-foreground">{t('journey.scheduledPosition')}</span>
-              )}
-              <span className="text-muted-foreground">
-                ·{' '}
-                {vehicle && stops.length
-                  ? t('journey.stopsOf', { n: Math.max(1, reached + 1), m: stops.length })
-                  : t('journey.stopCount', { m: stops.length })}
-              </span>
-            </p>
-          </div>
+        <JourneyAlertBanner alert={alert} />
+
+        <header className="flex items-center gap-1 px-3 pt-1 text-[10px] font-semibold">
+          {vehicle ? (
+            <>
+              <Radio className="h-2.5 w-2.5 text-primary" />
+              <span className="text-primary">{t('journey.liveUpdated', { ago: ago || '' })}</span>
+            </>
+          ) : (
+            <span className="text-muted-foreground">{t('journey.scheduledPosition')}</span>
+          )}
         </header>
+
+        <JourneyLiveProgress
+          option={option}
+          reached={reached}
+          stops={stops}
+          vehicle={vehicle}
+          board={board}
+          walkToBoard={walkToBoard}
+          finalWalk={finalWalk}
+          destination={destination}
+        />
 
         <div ref={boxRef} onScroll={handleScroll} className="flex-1 overflow-y-auto px-3 pb-24">
           <RideSheetTimeline

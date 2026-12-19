@@ -17,6 +17,7 @@ import {
   stopsList,
 } from '../../shared/transitIndex.ts';
 import { nextDeparturesAt, planJourney, searchStops } from '../../shared/journeyPlan.ts';
+import { osrmThrough } from '../../shared/routing.ts';
 
 const VEHICLES_URL = 'https://gtfs.edmonton.ca/TMGTFSRealTimeWebService/Vehicle/VehiclePositions.pb';
 const ALERTS_URL = 'https://gtfs.edmonton.ca/TMGTFSRealTimeWebService/Alert/Alerts.pb';
@@ -238,11 +239,48 @@ async function snapshot(base44) {
   return payload ? { ...payload, cached: false } : fallback();
 }
 
+// Road geometry for one ride: the streets its stops sit on, in order. Cached by
+// the stop sequence, because a route only changes shape when it is rerouted.
+const ridePaths = new Map();
+const RIDE_PATH_TTL_MS = 30 * 60 * 1000;
+
+function ridePathKey(points) {
+  return points.map(([lat, lng]) => `${lat.toFixed(4)},${lng.toFixed(4)}`).join(';');
+}
+
 export default async function (req) {
   try {
     const body = await req.json().catch(() => ({}));
     const action = body?.action || 'live';
     const base44 = createClientFromRequest(req);
+
+    // The road a bus drives between its stops, so the live marker follows the
+    // street instead of cutting across a block.
+    if (action === 'ride_path') {
+      const points = (Array.isArray(body?.points) ? body.points : [])
+        .map((pair) => (Array.isArray(pair) ? [Number(pair[0]), Number(pair[1])] : null))
+        .filter(
+          (pair) =>
+            pair &&
+            Number.isFinite(pair[0]) &&
+            Number.isFinite(pair[1]) &&
+            Math.abs(pair[0]) <= 90 &&
+            Math.abs(pair[1]) <= 180
+        )
+        .slice(0, 80);
+      if (points.length < 2) return Response.json({ path: [] });
+      const key = ridePathKey(points);
+      const hit = ridePaths.get(key);
+      if (hit && Date.now() - hit.at < RIDE_PATH_TTL_MS) {
+        return Response.json({ path: hit.path, cached: true });
+      }
+      const path = await osrmThrough(points);
+      if (path.length > 1) {
+        if (ridePaths.size > 60) ridePaths.clear();
+        ridePaths.set(key, { at: Date.now(), path });
+      }
+      return Response.json({ path });
+    }
 
     // The stops, a route shape, a stop search and a planned journey all come from
     // the daily schedule index, fetched only when the rider asks for them.
