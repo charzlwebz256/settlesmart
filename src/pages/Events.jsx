@@ -54,7 +54,13 @@ export default function Events() {
     queryKey: ['events'],
     queryFn: async () => {
       const rows = await base44.entities.Event.list('date', 200);
-      return rows.filter((event) => !(event.tags || []).includes('google-calendar-sync'));
+      // Personal calendar entries are only ever read live for the signed-in
+      // person, never stored here. This guard keeps any legacy sync record out
+      // of the public list as well.
+      return rows.filter((event) =>
+        !(event.tags || []).includes('google-calendar-sync') &&
+        !/google calendar/i.test(event.organizer || '')
+      );
     },
     initialData: [],
   });
