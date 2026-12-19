@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Loader2, LocateFixed, Bus } from 'lucide-react';
@@ -65,6 +65,7 @@ export default function LeafletMap({
   onLocate,
   locating,
 }) {
+  const [tilesBlocked, setTilesBlocked] = useState(false);
   const hostRef = useRef(null);
   const mapRef = useRef(null);
   const groupsRef = useRef({});
@@ -82,10 +83,12 @@ export default function LeafletMap({
   useEffect(() => {
     if (!hostRef.current || mapRef.current) return undefined;
     const map = L.map(hostRef.current, { zoomControl: false, preferCanvas: true }).setView(centre, 15);
-    L.tileLayer(TILES, {
+    const tiles = L.tileLayer(TILES, {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }).addTo(map);
+    tiles.on('tileerror', () => setTilesBlocked(true));
+    tiles.on('tileload', () => setTilesBlocked(false));
     map.on('click', (event) => handlers.current.onPickDestination?.({ lat: event.latlng.lat, lng: event.latlng.lng }));
     map.on('zoomend', () => handlers.current.onZoomChange?.(map.getZoom()));
     mapRef.current = map;
@@ -254,10 +257,15 @@ export default function LeafletMap({
     <div className="absolute inset-0 z-[1]">
       <div ref={hostRef} className="h-full w-full bg-muted" aria-label="Transit map" />
 
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-[500] flex justify-center p-2">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-[500] flex flex-col items-center gap-1.5 p-2">
         <span className="rounded-full border border-border/60 bg-card/95 px-3 py-1 text-[10px] font-semibold text-muted-foreground shadow backdrop-blur">
           OpenStreetMap view
         </span>
+        {tilesBlocked && (
+          <span className="rounded-xl border border-amber-500/40 bg-amber-50 px-3 py-1.5 text-[10px] font-semibold text-amber-900 shadow">
+            Street tiles are blocked on this network. Your route, stops and buses still show.
+          </span>
+        )}
       </div>
 
       <div className="absolute right-3 z-[500] flex flex-col items-end gap-2" style={{ bottom: SAFE_BOTTOM }}>

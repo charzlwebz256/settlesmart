@@ -14,6 +14,7 @@ import { loadGoogleMaps, onMapsAuthFailure } from '@/lib/googleMaps';
 import { bearingBetween, distanceMeters } from '@/lib/geo';
 import DirectionArrow from '@/components/transit/DirectionArrow';
 import LeafletMap from '@/components/transit/LeafletMap';
+import MapBoundary from '@/components/transit/MapBoundary';
 import { busKey, isDim, shortLabel } from '@/lib/etsLive';
 import { buildPath, distanceAlong, pointAlong } from '@/lib/busMotion';
 
@@ -251,6 +252,10 @@ export default function SmartMap({
 
   const [ready, setReady] = useState(false);
   const [failure, setFailure] = useState(null);
+  // The editor's preview host is never in the key's allowed websites, so Google
+  // can only refuse it: that host starts on the keyless map straight away.
+  const keylessHost =
+    typeof window !== 'undefined' && window.location.hostname.includes('preview-sandbox');
   const [mapType, setMapType] = useState('roadmap');
   const [centred, setCentred] = useState(false);
   const [follow, setFollow] = useState(false);
@@ -261,6 +266,7 @@ export default function SmartMap({
   useEffect(() => onMapsAuthFailure(() => setFailure('auth-failed')), []);
 
   useEffect(() => {
+    if (keylessHost) return undefined;
     let alive = true;
     loadGoogleMaps()
       .then((maps) => {
@@ -291,10 +297,10 @@ export default function SmartMap({
   // If Google has not delivered a map in time, the keyless view takes over, so
   // the rider is never left on a spinner.
   useEffect(() => {
-    if (ready || failure) return undefined;
+    if (ready || failure || keylessHost) return undefined;
     const timer = setTimeout(() => setFailure((current) => current || 'load-failed'), 10000);
     return () => clearTimeout(timer);
-  }, [ready, failure]);
+  }, [ready, failure, keylessHost]);
 
   const retry = () => {
     if (containerRef.current) containerRef.current.innerHTML = '';
@@ -739,7 +745,7 @@ export default function SmartMap({
     <div className="relative h-full min-h-[280px] w-full overflow-hidden bg-muted">
       <div ref={containerRef} className="absolute inset-0" aria-label="Transit map" />
 
-      {!failure && !ready && (
+      {!failure && !keylessHost && !ready && (
         <div className="absolute inset-0 flex items-center justify-center bg-muted p-4">
           <div className="flex flex-col items-center gap-2">
             <Loader2 className="h-5 w-5 animate-spin text-primary" />
@@ -749,38 +755,42 @@ export default function SmartMap({
       )}
 
       {/* Google refused the key on this address: the same map, on OpenStreetMap. */}
-      {failure && (
+      {(failure || keylessHost) && (
         <>
-          <LeafletMap
-            userPosition={userPosition}
-            accuracy={accuracy}
-            heading={heading}
-            startCoords={startCoords}
-            endCoords={endCoords}
-            routePath={routePath}
-            routeLegs={routeLegs}
-            nearbyStops={nearbyStops}
-            indexStops={indexStops}
-            liveVehicles={liveVehicles}
-            focusVehicle={focusVehicle}
-            vehicleFollow={vehicleFollow}
-            showStops={showStops}
-            stopsPinned={stopsPinned}
-            stopsLoading={stopsLoading}
-            onToggleStops={onToggleStops}
-            onZoomChange={onZoomChange}
-            onPickDestination={onPickDestination}
-            onPinSelect={onPinSelect}
-            onVehicleSelect={onVehicleSelect}
-            onLocate={onLocate}
-            locating={locating}
-          />
-          <button
-            onClick={retry}
-            className="absolute bottom-4 left-3 z-[3] rounded-xl border border-border/60 bg-card/95 px-3 py-1.5 text-[10px] font-semibold text-primary shadow"
-          >
-            Try Google Maps again
-          </button>
+          <MapBoundary>
+            <LeafletMap
+              userPosition={userPosition}
+              accuracy={accuracy}
+              heading={heading}
+              startCoords={startCoords}
+              endCoords={endCoords}
+              routePath={routePath}
+              routeLegs={routeLegs}
+              nearbyStops={nearbyStops}
+              indexStops={indexStops}
+              liveVehicles={liveVehicles}
+              focusVehicle={focusVehicle}
+              vehicleFollow={vehicleFollow}
+              showStops={showStops}
+              stopsPinned={stopsPinned}
+              stopsLoading={stopsLoading}
+              onToggleStops={onToggleStops}
+              onZoomChange={onZoomChange}
+              onPickDestination={onPickDestination}
+              onPinSelect={onPinSelect}
+              onVehicleSelect={onVehicleSelect}
+              onLocate={onLocate}
+              locating={locating}
+            />
+          </MapBoundary>
+          {!keylessHost && (
+            <button
+              onClick={retry}
+              className="absolute bottom-4 left-3 z-[3] rounded-xl border border-border/60 bg-card/95 px-3 py-1.5 text-[10px] font-semibold text-primary shadow"
+            >
+              Try Google Maps again
+            </button>
+          )}
         </>
       )}
 
