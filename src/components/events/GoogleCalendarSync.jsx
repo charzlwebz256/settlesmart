@@ -3,8 +3,8 @@ import { base44 } from '@/api/base44Client';
 import { Button } from '@/components/ui/button';
 import { Calendar, CalendarCheck, Loader2, LogOut, RefreshCw } from 'lucide-react';
 
-// Workspace-registered connector backed by the builder's own Google OAuth client
-const CONNECTOR_ID = '6af930323f86f688bd469d8d';
+// Base44-managed Google connection, so no Google Cloud setup is needed
+const CONNECTOR_ID = '6b25d9a8ca11d84405646843';
 
 /** Connect, sync and disconnect the visitor's own Google Calendar. */
 export default function GoogleCalendarSync() {

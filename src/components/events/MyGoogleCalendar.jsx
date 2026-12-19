@@ -4,8 +4,8 @@ import { Button } from '@/components/ui/button';
 import { Calendar, Loader2, RefreshCw, LogOut, Plus, MapPin } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-// Workspace-registered connector backed by the builder's own Google OAuth client
-const CONNECTOR_ID = '6af930323f86f688bd469d8d';
+// Base44-managed Google connection, so no Google Cloud setup is needed
+const CONNECTOR_ID = '6b25d9a8ca11d84405646843';
 
 function fmtMonth(iso) {
   try { return new Date(iso).toLocaleString('en', { month: 'short' }); } catch { return ''; }

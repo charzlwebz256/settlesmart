@@ -1,7 +1,7 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.31';
 
-// Workspace-registered connector backed by the builder's own Google OAuth client.
-const CONNECTOR_ID = '6af930323f86f688bd469d8d';
+// Base44-managed Google connection, so no Google Cloud setup is needed.
+const CONNECTOR_ID = '6b25d9a8ca11d84405646843';
 
 Deno.serve(async (req) => {
   try {
