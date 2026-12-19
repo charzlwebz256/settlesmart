@@ -6,6 +6,8 @@ import SmartMap from '@/components/transit/SmartMap';
 import MapPinCard from '@/components/transit/MapPinCard';
 import TransitControlPanel from '@/components/transit/TransitControlPanel';
 import LocationConsent from '@/components/consent/LocationConsent';
+import { useConsent } from '@/hooks/useConsent';
+import { CONSENT_TYPES } from '@/lib/consent';
 import TransitAppPromo from '@/components/transit/TransitAppPromo';
 import LocationStatusBar from '@/components/transit/LocationStatusBar';
 import NearbyTransitPanel from '@/components/transit/NearbyTransitPanel';
@@ -70,8 +72,8 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
 
   // Location is explained in the page first; nothing is requested until Allow,
   // and Not now leaves the planner fully usable with a typed start point.
-  const [locationAsk, setLocationAsk] = useState(!embedded || autoLocate);
-  const [locationAllowed, setLocationAllowed] = useState(false);
+  // The answer is remembered until it is changed in Profile.
+  const locationConsent = useConsent(CONSENT_TYPES.LOCATION_SHARE, '/transit-map');
 
   const {
     position,
@@ -83,7 +85,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     locating,
     confirmed: locationConfirmed,
     requestOnce,
-  } = useDeviceLocation({ autoStart: locationAllowed && (autoLocate || !embedded) });
+  } = useDeviceLocation({ autoStart: locationConsent.granted && (autoLocate || !embedded) });
 
   // The compass is what makes the direction arrow point the right way while standing still.
   const compass = useDeviceOrientation();
@@ -309,7 +311,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   useEffect(() => {
     if (refreshSignal === lastRefreshRef.current) return;
     lastRefreshRef.current = refreshSignal;
-    if (locationAllowed) requestOnce();
+    if (locationConsent.granted) requestOnce();
     if (endCoords) getRoute();
   }, [refreshSignal]); // eslint-disable-line
 
@@ -400,11 +402,11 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
           embedded ? 'h-[clamp(300px,45dvh,420px)]' : 'h-[clamp(320px,58dvh,720px)]'
         )}
       >
-        {locationAsk && (
+        {locationConsent.pending && (!embedded || autoLocate) && (
           <LocationConsent
             className="absolute inset-x-3 top-3 z-20 bg-card shadow-lg"
-            onAllow={() => { setLocationAllowed(true); setLocationAsk(false); }}
-            onDecline={() => setLocationAsk(false)}
+            onAllow={locationConsent.accept}
+            onDecline={locationConsent.decline}
           />
         )}
         <SmartMap

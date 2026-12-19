@@ -5,9 +5,10 @@ import { Heart, Mail, Phone, DollarSign, Users, Lightbulb, Globe, ArrowRight, Se
 import { Button } from '@/components/ui/button';
 import { gmailComposeUrl, ADMIN_EMAIL } from '@/lib/gmailLink';
 import { base44 } from '@/api/base44Client';
-import ConsentCheckbox from '@/components/consent/ConsentCheckbox';
+import ConsentChoice from '@/components/consent/ConsentChoice';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
-import { CONSENT_TYPES, logConsent } from '@/lib/consent';
+import { useConsent } from '@/hooks/useConsent';
+import { CONSENT_TYPES } from '@/lib/consent';
 
 const WAYS_TO_SUPPORT = [
   {
@@ -42,14 +43,14 @@ const WAYS_TO_SUPPORT = [
 
 export default function SupportUs() {
   const { t } = useLanguage();
-  const [updates, setUpdates] = useState(false);
   const [email, setEmail] = useState('');
   const [sending, setSending] = useState(false);
   const [subscribed, setSubscribed] = useState(false);
+  // Optional and separate from reaching out: a decline is remembered.
+  const marketing = useConsent(CONSENT_TYPES.MARKETING_EMAIL, '/support-us');
 
-  // Optional and separate from reaching out: nothing is subscribed unless ticked.
   const subscribe = async () => {
-    if (!updates || !email) return;
+    if (!marketing.granted || !email) return;
     setSending(true);
     try {
       await base44.functions.invoke('sendContactMessage', {
@@ -58,7 +59,6 @@ export default function SupportUs() {
         message: 'Asked for updates and news from the Support Us page.',
         marketing_opt_in: true,
       });
-      await logConsent(CONSENT_TYPES.MARKETING_EMAIL, '/support-us');
       setSubscribed(true);
     } finally {
       setSending(false);
@@ -141,12 +141,8 @@ export default function SupportUs() {
 
           {/* Optional updates, separate from sending a message */}
           <div className="mb-6 rounded-xl border border-border/60 bg-muted/40 p-4">
-            <ConsentCheckbox
-              id="support-updates"
-              checked={updates}
-              onChange={setUpdates}
-              label={t('consent.marketingOptIn')}
-            />
+            <p className="text-xs font-medium text-foreground">{t('consent.marketingOptIn')}</p>
+            <ConsentChoice className="mt-2" onAccept={marketing.accept} onDecline={marketing.decline} />
             <div className="mt-2 flex flex-col gap-2 sm:flex-row">
               <input
                 type="email"
@@ -155,13 +151,17 @@ export default function SupportUs() {
                 placeholder="your@email.com"
                 className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
               />
-              <Button onClick={subscribe} disabled={!updates || !email || sending} className="flex-shrink-0 gap-2 rounded-xl">
+              <Button onClick={subscribe} disabled={!marketing.granted || !email || sending} className="flex-shrink-0 gap-2 rounded-xl">
                 {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                 Keep me posted
               </Button>
             </div>
             <p className="mt-2 text-[11px] text-muted-foreground">
-              {subscribed ? 'You are on the list.' : t('consent.marketingHint')}{' '}
+              {subscribed
+                ? 'You are on the list.'
+                : marketing.declined
+                  ? t('consent.declineMarketing')
+                  : t('consent.marketingHint')}{' '}
               <Link to="/unsubscribe" className="underline underline-offset-2 hover:text-primary">Unsubscribe</Link>
             </p>
           </div>

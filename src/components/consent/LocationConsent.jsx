@@ -19,6 +19,8 @@ export default function LocationConsent({ onAllow, onDecline, className }) {
           <Button size="sm" variant="outline" onClick={onDecline} className="rounded-xl">{t('consent.notNow')}</Button>
         </>
       }
-    />
+    >
+      <p className="text-[11px] leading-relaxed text-muted-foreground">{t('consent.declineLocation')}</p>
+    </ConsentNotice>
   );
 }

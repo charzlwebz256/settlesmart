@@ -1,42 +1,42 @@
 import { useCallback, useEffect, useState } from 'react';
-import { base44 } from '@/api/base44Client';
-import { logConsent, POLICY_VERSION } from '@/lib/consent';
+import { CONSENT_STATUS, answerConsent, getConsentStatus, writeLocalConsent } from '@/lib/consent';
 
-// Whether the signed-in person has an active consent of this type. A signed-out
-// visitor can still accept, so a notice never blocks the page for them; the
-// acceptance then simply lasts for the visit.
+// The three-state answer for one consent: pending, accepted or declined.
+// A signed-out visitor can answer too, so a notice never traps them; the answer
+// is then remembered on this device.
 export function useConsent(type, sourcePage) {
-  const [granted, setGranted] = useState(false);
+  const [status, setStatus] = useState(CONSENT_STATUS.PENDING);
+  const [record, setRecord] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(async () => {
-    try {
-      const me = await base44.auth.me();
-      if (!me) {
-        setGranted(false);
-        return;
-      }
-      const rows = await base44.entities.ConsentLog.filter({
-        created_by_id: me.id,
-        consent_type: type,
-        policy_version: POLICY_VERSION,
-      });
-      setGranted((rows || []).some((row) => !row.revoked_at));
-    } catch (_error) {
-      setGranted(false);
-    } finally {
-      setLoading(false);
-    }
+    const result = await getConsentStatus(type);
+    setStatus(result.status);
+    setRecord(result.record);
+    setLoading(false);
   }, [type]);
 
   useEffect(() => {
     refresh();
   }, [refresh]);
 
-  const accept = useCallback(async () => {
-    setGranted(true);
-    return logConsent(type, sourcePage);
+  const decide = useCallback(async (next) => {
+    setStatus(next);
+    writeLocalConsent(type, next);
+    const saved = await answerConsent(type, next, sourcePage);
+    if (saved) setRecord(saved);
+    return saved;
   }, [type, sourcePage]);
 
-  return { granted, loading, accept, refresh, setGranted };
+  return {
+    status,
+    record,
+    loading,
+    pending: status === CONSENT_STATUS.PENDING,
+    granted: status === CONSENT_STATUS.ACCEPTED,
+    declined: status === CONSENT_STATUS.DECLINED,
+    accept: () => decide(CONSENT_STATUS.ACCEPTED),
+    decline: () => decide(CONSENT_STATUS.DECLINED),
+    refresh,
+  };
 }

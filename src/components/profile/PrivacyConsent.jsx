@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
-import { ShieldCheck, Download, Trash2, Loader2, Check } from 'lucide-react';
+import { ShieldCheck, Download, Trash2, Loader2, Check, CheckCircle2, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -9,7 +9,7 @@ import {
   AlertDialogTitle, AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
-import { withdrawConsent } from '@/lib/consent';
+import { ALL_CONSENT_TYPES, CONSENT_STATUS, answerConsent } from '@/lib/consent';
 import { format, parseISO } from 'date-fns';
 
 function prettyDate(value) {
@@ -20,31 +20,37 @@ function prettyDate(value) {
   }
 }
 
-// Lists every consent the person gave, lets each be withdrawn, and carries the
-// two data controls. Withdrawing only stamps revoked_at: no record is deleted.
+// Every consent with its status and date, switchable either way. Changing an
+// answer only rewrites that answer: no other record is ever touched.
 export default function PrivacyConsent({ onDeleteAccount }) {
   const { t } = useLanguage();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState('');
   const [downloaded, setDownloaded] = useState(false);
 
-  const { data: consents = [] } = useQuery({
+  const { data: rows = [] } = useQuery({
     queryKey: ['myConsents'],
     queryFn: async () => {
       const me = await base44.auth.me();
       if (!me) return [];
-      const rows = await base44.entities.ConsentLog.filter({ created_by_id: me.id });
-      return (rows || []).sort((a, b) => String(b.granted_at || '').localeCompare(String(a.granted_at || '')));
+      const result = await base44.entities.ConsentLog.filter({ created_by_id: me.id });
+      return result || [];
     },
   });
 
-  const active = consents.filter((row) => !row.revoked_at);
-  const withdrawn = consents.filter((row) => row.revoked_at);
+  // The newest answer per type wins.
+  const latest = {};
+  rows.forEach((row) => {
+    const current = latest[row.consent_type];
+    if (!current || String(row.granted_at || '') > String(current.granted_at || '')) {
+      latest[row.consent_type] = row;
+    }
+  });
 
-  const withdraw = async (id) => {
-    setBusy(id);
+  const decide = async (type, status) => {
+    setBusy(type);
     try {
-      await withdrawConsent(id);
+      await answerConsent(type, status, '/profile');
       await queryClient.invalidateQueries({ queryKey: ['myConsents'] });
     } finally {
       setBusy('');
@@ -57,7 +63,7 @@ export default function PrivacyConsent({ onDeleteAccount }) {
     try {
       const me = await base44.auth.me();
       const mine = { created_by_id: me.id };
-      const [profile, checklist, jobs, savedEvents, savedResources, housing, scholarships, consentRows] = await Promise.all([
+      const [profile, checklist, jobs, savedEvents, savedResources, housing, scholarships, consents] = await Promise.all([
         base44.entities.UserProfile.filter(mine),
         base44.entities.ChecklistItem.filter(mine),
         base44.entities.JobApplication.filter(mine),
@@ -77,7 +83,7 @@ export default function PrivacyConsent({ onDeleteAccount }) {
         saved_resources: savedResources,
         housing_applications: housing,
         saved_scholarships: scholarships,
-        consents: consentRows,
+        consents,
       };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -102,39 +108,42 @@ export default function PrivacyConsent({ onDeleteAccount }) {
       </h3>
       <p className="text-xs text-muted-foreground mb-4 leading-relaxed">{t('consent.privacyBody')}</p>
 
-      {active.length === 0 && withdrawn.length === 0 && (
-        <p className="text-xs text-muted-foreground mb-4">{t('consent.none')}</p>
-      )}
-
       <div className="space-y-2">
-        {active.map((row) => (
-          <div key={row.id} className="flex items-center justify-between gap-3 rounded-xl border border-border/50 px-3 py-2.5">
-            <div className="min-w-0">
-              <p className="truncate text-xs font-semibold text-foreground">{t(`consent.type.${row.consent_type}`)}</p>
-              <p className="text-[11px] text-muted-foreground">{t('consent.givenOn')} {prettyDate(row.granted_at)}</p>
+        {ALL_CONSENT_TYPES.map((type) => {
+          const row = latest[type];
+          // A row written before answers had a status was an acceptance.
+          const status = row?.status || (row ? CONSENT_STATUS.ACCEPTED : CONSENT_STATUS.PENDING);
+          const accepted = status === CONSENT_STATUS.ACCEPTED;
+          const declined = status === CONSENT_STATUS.DECLINED;
+          return (
+            <div key={type} className="flex items-center justify-between gap-3 rounded-xl border border-border/50 px-3 py-2.5">
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-foreground">{t(`consent.type.${type}`)}</p>
+                <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <span className="inline-flex items-center gap-1 font-medium">
+                    {accepted && <CheckCircle2 className="h-3 w-3 text-emerald-600" />}
+                    {declined && <XCircle className="h-3 w-3 text-red-500" />}
+                    {accepted ? t('consent.status.accepted') : declined ? t('consent.status.declined') : t('consent.status.pending')}
+                  </span>
+                  {row?.granted_at && <span>· {prettyDate(row.granted_at)}</span>}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => decide(type, accepted ? CONSENT_STATUS.DECLINED : CONSENT_STATUS.ACCEPTED)}
+                disabled={busy === type}
+                className="flex-shrink-0 rounded-lg border border-border/60 px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary disabled:opacity-50"
+              >
+                {busy === type
+                  ? <Loader2 className="h-3 w-3 animate-spin" />
+                  : accepted ? t('consent.decline') : t('consent.accept')}
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => withdraw(row.id)}
-              disabled={busy === row.id}
-              className="flex-shrink-0 rounded-lg border border-border/60 px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground transition-colors hover:border-destructive/40 hover:text-destructive disabled:opacity-50"
-            >
-              {busy === row.id ? <Loader2 className="h-3 w-3 animate-spin" /> : t('consent.withdraw')}
-            </button>
-          </div>
-        ))}
-        {withdrawn.map((row) => (
-          <div key={row.id} className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-border/50 px-3 py-2.5 opacity-70">
-            <div className="min-w-0">
-              <p className="truncate text-xs font-medium text-muted-foreground line-through">{t(`consent.type.${row.consent_type}`)}</p>
-              <p className="text-[11px] text-muted-foreground">{prettyDate(row.revoked_at)}</p>
-            </div>
-            <span className="flex-shrink-0 text-[11px] font-semibold text-muted-foreground">{t('consent.withdrawn')}</span>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
-      <div className="mt-5 flex flex-wrap gap-2">
+      <div className="mt-4 flex flex-wrap gap-2">
         <AlertDialog>
           <AlertDialogTrigger asChild>
             <Button variant="outline" size="sm" className="rounded-xl gap-2">

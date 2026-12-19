@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
 import { safeReturnTo } from '@/lib/authReturnTo';
 import { signInWithProvider } from '@/lib/authMfaFlow';
@@ -27,6 +27,17 @@ export default function Register() {
   const [resendCooldown, setResendCooldown] = useState(0);
   const [agreed, setAgreed] = useState(false);
   const { t } = useLanguage();
+  const navigate = useNavigate();
+
+  // Declining is a real answer, not a dead end: browsing works without an account.
+  const handleDecline = () => {
+    try {
+      localStorage.setItem('settlesmart.termsDeclined', '1');
+    } catch (_error) {
+      // Private mode: the home page still explains it.
+    }
+    navigate('/');
+  };
 
   const handleDetails = async (e) => {
     e.preventDefault();
@@ -178,9 +189,17 @@ export default function Register() {
                     <Input id="confirm" type="password" required value={confirm} onChange={e => setConfirm(e.target.value)} placeholder="Re-enter password" className="pl-9" disabled={loading} />
                   </div>
                 </div>
-                <Button type="submit" className="w-full" disabled={loading || !agreed}>
-                  {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : t('auth.registerButton')}
-                </Button>
+                <div className="flex gap-2">
+                  <Button type="submit" className="flex-1" disabled={loading || !agreed}>
+                    {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : t('auth.registerButton')}
+                  </Button>
+                  <Button type="button" variant="outline" onClick={handleDecline} disabled={loading} className="flex-1">
+                    {t('consent.decline')}
+                  </Button>
+                </div>
+                <p className="text-[11px] leading-relaxed text-muted-foreground">
+                  {t('consent.declineTerms')}
+                </p>
               </form>
               <p className="text-center text-sm mt-4 text-muted-foreground">
                 {t('auth.haveAccount')}{' '}

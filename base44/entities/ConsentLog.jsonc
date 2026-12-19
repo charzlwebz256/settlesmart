@@ -4,52 +4,71 @@
   "properties": {
     "user": {
       "type": "string",
-      "description": "ID of the person who gave this consent"
+      "description": "ID of the person who answered"
     },
     "consent_type": {
       "type": "string",
       "enum": [
         "account_terms",
         "onboarding_profile",
-        "resume_processing",
         "nexa_ai",
+        "resume_storage",
+        "resume_ai",
         "job_tracker",
         "marketing_email",
-        "event_reminder"
+        "event_reminder",
+        "location_share",
+        "resume_processing"
       ],
       "enumColors": [
         "blue",
         "purple",
-        "yellow",
         "green",
+        "yellow",
+        "orange",
         "pink",
         "gray",
-        "orange"
+        "red",
+        "blue",
+        "gray"
       ],
-      "description": "What the person agreed to"
+      "description": "What the person was asked about"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "accepted",
+        "declined"
+      ],
+      "enumColors": [
+        "green",
+        "red"
+      ],
+      "description": "The answer they gave. A decline is a real answer, never consent"
     },
     "policy_version": {
       "type": "string",
-      "description": "Version of the policy the consent was given under, so a later change can ask again"
+      "description": "Version of the policy the answer was given under, so a later change can ask again"
     },
     "granted_at": {
       "type": "string",
       "format": "date-time",
-      "description": "When the consent was given"
+      "description": "When the answer was given"
     },
     "revoked_at": {
       "type": "string",
       "format": "date-time",
-      "description": "When the consent was withdrawn, empty while it stands"
+      "description": "Kept for older records; new answers use status instead"
     },
     "source_page": {
       "type": "string",
-      "description": "Page where the consent was given"
+      "description": "Page where the answer was given"
     }
   },
   "required": [
     "user",
     "consent_type",
+    "status",
     "policy_version",
     "granted_at"
   ],

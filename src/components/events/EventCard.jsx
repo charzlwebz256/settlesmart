@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Calendar, Clock, MapPin, Globe, Bookmark, BookmarkCheck, ExternalLink, Users, Bell, BellRing } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -7,7 +8,7 @@ import { format, parseISO } from 'date-fns';
 import EventCalendarActions from '@/components/events/EventCalendarActions';
 import EventDetailDialog from '@/components/events/EventDetailDialog';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
-import ConsentCheckbox from '@/components/consent/ConsentCheckbox';
+import ConsentChoice from '@/components/consent/ConsentChoice';
 
 const categoryConfig = {
   workshop: { color: 'bg-blue-500/10 text-blue-600', label: 'Workshop' },
@@ -21,11 +22,10 @@ const categoryConfig = {
   orientation: { color: 'bg-teal-500/10 text-teal-600', label: 'Orientation' },
 };
 
-export default function EventCard({ event, saved, onSave, onSetReminder }) {
+export default function EventCard({ event, saved, onSave, onSetReminder, reminderConsent = null }) {
   const { t } = useLanguage();
   const config = categoryConfig[event.category] || categoryConfig.community;
   const [detailOpen, setDetailOpen] = useState(false);
-  const [remind, setRemind] = useState(false);
 
   let dateDisplay = '';
   try {
@@ -68,7 +68,7 @@ export default function EventCard({ event, saved, onSave, onSetReminder }) {
               : <Bell className="w-5 h-5 text-muted-foreground" />}
           </button>
           <button
-            onClick={() => onSave(event, remind)}
+            onClick={() => onSave(event, Boolean(reminderConsent?.granted))}
             aria-label={saved ? 'Remove saved event' : 'Save event'}
             className={cn(
               "p-2 min-w-[44px] min-h-[44px] rounded-lg transition-colors flex items-center justify-center",
@@ -107,14 +107,19 @@ export default function EventCard({ event, saved, onSave, onSetReminder }) {
         <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2">{event.description}</p>
       )}
 
-      {/* A reminder is only ever sent to someone who ticks this box */}
-      {!saved && (
-        <ConsentCheckbox
-          id={`reminder-${event.id}`}
-          checked={remind}
-          onChange={setRemind}
-          label={t('consent.reminderOptIn')}
-        />
+      {/* Reminder emails are an optional answer of their own, never assumed */}
+      {!saved && reminderConsent && !reminderConsent.granted && (
+        <div className="rounded-xl border border-border/60 bg-muted/40 p-3">
+          <p className="text-[11px] font-medium text-foreground">{t('consent.reminderOptIn')}</p>
+          {reminderConsent.pending ? (
+            <ConsentChoice className="mt-2" onAccept={reminderConsent.accept} onDecline={reminderConsent.decline} />
+          ) : (
+            <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
+              {t('consent.declineReminder')}{' '}
+              <Link to="/profile" className="font-semibold text-primary hover:underline">{t('consent.manageInProfile')}</Link>
+            </p>
+          )}
+        </div>
       )}
 
       {/* Actions */}
@@ -129,13 +134,13 @@ export default function EventCard({ event, saved, onSave, onSetReminder }) {
         <Button
           size="sm"
           variant={saved ? 'secondary' : 'outline'}
-          onClick={() => onSave(event, remind)}
+          onClick={() => onSave(event, Boolean(reminderConsent?.granted))}
           className={cn("rounded-xl text-xs gap-1.5 h-8", event.registration_url ? "" : "flex-1")}
         >
           {saved ? <BookmarkCheck className="w-3.5 h-3.5 text-primary" /> : <Bookmark className="w-3.5 h-3.5" />}
           {saved ? t('events.saved') : t('events.save')}
         </Button>
-        {!saved && (
+        {!saved && (!reminderConsent || reminderConsent.granted) && (
           <Button
             size="sm"
             variant="outline"

@@ -5,6 +5,10 @@ import { base44 } from '@/api/base44Client';
 import { cn } from '@/lib/utils';
 import { playNexaVoice, stopNexaVoice } from '@/lib/nexaVoice';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
+import ConsentNotice from '@/components/consent/ConsentNotice';
+import ConsentChoice from '@/components/consent/ConsentChoice';
+import { useConsent } from '@/hooks/useConsent';
+import { CONSENT_TYPES } from '@/lib/consent';
 
 const NAVIGATION_MAP = {
   'job search': '/jobs',
@@ -38,6 +42,9 @@ export default function VoiceAssistant() {
   const [loading, setLoading] = useState(false);
   const [transcript, setTranscript] = useState('');
   const [micNotice, setMicNotice] = useState(false);
+  const [nexaAsk, setNexaAsk] = useState(false);
+  // No question reaches the AI before an explicit accept.
+  const nexaConsent = useConsent(CONSENT_TYPES.NEXA_AI, '/assistant');
   const [siteData, setSiteData] = useState(null);
   const recognitionRef = useRef(null);
   const welcomeShownRef = useRef(false);
@@ -101,10 +108,14 @@ export default function VoiceAssistant() {
   const toggleListening = () => {
     if (isListening) {
       recognitionRef.current?.stop();
-    } else {
-      // The explanation comes first, so the browser prompt never appears unannounced.
-      setMicNotice(true);
+      return;
     }
+    if (!nexaConsent.granted) {
+      setNexaAsk(true);
+      return;
+    }
+    // The explanation comes first, so the browser prompt never appears unannounced.
+    setMicNotice(true);
   };
 
   const handleAsk = async (question) => {
@@ -148,6 +159,23 @@ export default function VoiceAssistant() {
 
   return (
     <>
+      {nexaAsk && (
+        <div className="fixed bottom-36 left-4 right-4 z-40 max-w-xs rounded-2xl border border-border bg-card p-3 shadow-xl md:bottom-24">
+          <ConsentNotice
+            title={t('consent.nexaTitle')}
+            body={t('consent.nexaBody')}
+            actions={
+              <ConsentChoice
+                onAccept={async () => { await nexaConsent.accept(); setNexaAsk(false); setMicNotice(true); }}
+                onDecline={async () => { await nexaConsent.decline(); setNexaAsk(false); }}
+              />
+            }
+          />
+          {nexaConsent.declined && (
+            <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">{t('consent.declineNexa')}</p>
+          )}
+        </div>
+      )}
       {micNotice && (
         <div className="fixed bottom-36 left-4 right-4 z-40 max-w-xs rounded-2xl border border-border bg-card p-3 shadow-xl md:bottom-24">
           <p className="text-[11px] leading-relaxed text-muted-foreground">{t('consent.micExplain')}</p>

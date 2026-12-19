@@ -12,6 +12,7 @@ import LocationBanner from '../components/home/LocationBanner';
 import WhyCanadaSection from '../components/home/WhyCanadaSection';
 import ChecklistWizard from '../components/home/ChecklistWizard';
 import OnboardingNudge from '../components/home/OnboardingNudge';
+import TermsDeclinedBanner from '@/components/consent/TermsDeclinedBanner';
 import { useLocation_ } from '@/lib/LocationContext';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/lib/AuthContext';
@@ -47,6 +48,7 @@ export default function Home() {
   return (
     <div className="pb-8">
       <OnboardingWalkthrough />
+      <TermsDeclinedBanner />
       {!isDetecting && !city && !province && (
         <LocationBanner city={city} province={province} isDetecting={isDetecting} />
       )}

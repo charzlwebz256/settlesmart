@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FileText, ArrowLeft, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -11,7 +11,7 @@ import ResumeForm from '@/components/resume/ResumeForm';
 import ResumePreview from '@/components/resume/ResumePreview';
 import CoverLetterGenerator from '@/components/resume/CoverLetterGenerator';
 import ConsentNotice from '@/components/consent/ConsentNotice';
-import ConsentCheckbox from '@/components/consent/ConsentCheckbox';
+import ConsentChoice from '@/components/consent/ConsentChoice';
 import { useConsent } from '@/hooks/useConsent';
 import { CONSENT_TYPES } from '@/lib/consent';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
@@ -22,24 +22,44 @@ const TABS = [
   { id: 'cover', label: '✉️ Cover Letter' },
 ];
 
+const STORE_KEY = 'settlesmart.resume';
+
 export default function ResumeBuilder() {
   const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState('build');
   const [resumeData, setResumeData] = useState(null);
-  const [agreed, setAgreed] = useState(false);
   const [deleted, setDeleted] = useState(false);
-  const resumeConsent = useConsent(CONSENT_TYPES.RESUME_PROCESSING, '/resume-builder');
+  const storage = useConsent(CONSENT_TYPES.RESUME_STORAGE, '/resume-builder');
+  const ai = useConsent(CONSENT_TYPES.RESUME_AI, '/resume-builder');
 
-  // Ticking the box is the agreement, and it is written to the consent log once.
-  const onAgree = async (value) => {
-    setAgreed(value);
-    if (value) await resumeConsent.accept();
-  };
+  // A saved draft is restored only while storing is accepted.
+  useEffect(() => {
+    if (!storage.granted) return;
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      if (raw) setResumeData(JSON.parse(raw));
+    } catch (_error) {
+      // Nothing usable was stored.
+    }
+  }, [storage.granted]);
+
+  // The draft is kept only while storing is accepted; declining clears it.
+  useEffect(() => {
+    try {
+      if (storage.granted) {
+        if (resumeData) localStorage.setItem(STORE_KEY, JSON.stringify(resumeData));
+      } else if (storage.declined) {
+        localStorage.removeItem(STORE_KEY);
+      }
+    } catch (_error) {
+      // Private mode: the resume simply stays in this session.
+    }
+  }, [resumeData, storage.granted, storage.declined]);
 
   const deleteResume = () => {
     setResumeData(null);
     try {
-      localStorage.removeItem('settlesmart.resume');
+      localStorage.removeItem(STORE_KEY);
     } catch (_error) {
       // Nothing stored on this device.
     }
@@ -96,15 +116,30 @@ export default function ResumeBuilder() {
         </p>
       )}
 
-      {/* Consent before any AI generation or upload */}
-      {!resumeConsent.granted && !resumeConsent.loading && (
-        <ConsentNotice title={t('consent.resumeTitle')} body={t('consent.resumeBody')} className="mb-6">
-          <ConsentCheckbox
-            id="resume-consent"
-            checked={agreed}
-            onChange={onAgree}
-            label={t('consent.resumeAgree')}
-          />
+      {/* Two separate answers: saving, and the optional AI writing help */}
+      {!storage.loading && !storage.granted && (
+        <ConsentNotice
+          title={t('consent.storageTitle')}
+          body={t('consent.storageBody')}
+          className="mb-3"
+          actions={<ConsentChoice onAccept={storage.accept} onDecline={storage.decline} />}
+        >
+          {storage.declined && (
+            <p className="text-[11px] leading-relaxed text-muted-foreground">{t('consent.declineResumeStore')}</p>
+          )}
+        </ConsentNotice>
+      )}
+
+      {!ai.loading && !ai.granted && (
+        <ConsentNotice
+          title={t('consent.aiTitle')}
+          body={t('consent.aiBody')}
+          className="mb-3"
+          actions={<ConsentChoice onAccept={ai.accept} onDecline={ai.decline} />}
+        >
+          {ai.declined && (
+            <p className="text-[11px] leading-relaxed text-muted-foreground">{t('consent.declineResumeAi')}</p>
+          )}
         </ConsentNotice>
       )}
 
@@ -135,13 +170,13 @@ export default function ResumeBuilder() {
 
       {/* Tab Content */}
       {activeTab === 'build' && (
-        <ResumeForm aiAllowed={resumeConsent.granted} onSave={(data) => { setResumeData(data); setActiveTab('preview'); }} />
+        <ResumeForm aiAllowed={ai.granted} onSave={(data) => { setResumeData(data); setActiveTab('preview'); }} />
       )}
       {activeTab === 'preview' && (
         <ResumePreview resumeData={resumeData} onEdit={() => setActiveTab('build')} />
       )}
       {activeTab === 'cover' && (
-        <CoverLetterGenerator resumeData={resumeData} aiAllowed={resumeConsent.granted} />
+        <CoverLetterGenerator resumeData={resumeData} aiAllowed={ai.granted} />
       )}
     </div>
   );

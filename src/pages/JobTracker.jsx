@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { useAuth } from '@/lib/AuthContext';
@@ -7,8 +7,10 @@ import { Button } from '@/components/ui/button';
 import { Plus, Briefcase, Loader2, ExternalLink, Calendar, Trash2, Edit3, ChevronDown, ChevronUp, Link as LinkIcon, CheckSquare, Square, X, ShieldCheck } from 'lucide-react';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import ConsentNotice from '@/components/consent/ConsentNotice';
+import ConsentChoice from '@/components/consent/ConsentChoice';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
-import { CONSENT_TYPES, logConsent } from '@/lib/consent';
+import { useConsent } from '@/hooks/useConsent';
+import { CONSENT_TYPES } from '@/lib/consent';
 import { cn } from '@/lib/utils';
 import { format, parseISO, isPast, isToday } from 'date-fns';
 import JobApplicationForm from '@/components/jobs/JobApplicationForm';
@@ -116,7 +118,10 @@ function ApplicationCard({ app, onEdit, onDelete, onStatusChange, selected, onTo
 export default function JobTracker() {
   const queryClient = useQueryClient();
   const { t } = useLanguage();
-  const loggedRef = useRef(false);
+  // Accept saves applications to the account; Decline keeps them in this session only.
+  const consent = useConsent(CONSENT_TYPES.JOB_TRACKER, '/job-tracker');
+  const [sessionApps, setSessionApps] = useState([]);
+  const sessionMode = consent.declined;
   const [editingApp, setEditingApp] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [activeColumn, setActiveColumn] = useState('all');
@@ -125,9 +130,18 @@ export default function JobTracker() {
   const [bulkWorking, setBulkWorking] = useState(false);
 
   const { requireAuth } = useAuth();
+  // In session mode nothing is saved, so no account is needed to use the tracker.
+  const withAuth = (action) => {
+    if (sessionMode) {
+      action();
+      return;
+    }
+    requireAuth(action);
+  };
 
-  const { data: applications = [], isLoading } = useQuery({
+  const { data: savedApps = [], isLoading } = useQuery({
     queryKey: ['jobApplications'],
+    enabled: consent.granted,
     queryFn: async () => {
       const user = await currentUser();
       if (!user) return [];
@@ -135,21 +149,20 @@ export default function JobTracker() {
     },
   });
 
-  // The notice is accepted by using the tracker, so the consent is written on
-  // the first saved application.
-  useEffect(() => {
-    if (loggedRef.current || applications.length === 0) return;
-    loggedRef.current = true;
-    logConsent(CONSENT_TYPES.JOB_TRACKER, '/job-tracker');
-  }, [applications.length]);
+  const applications = sessionMode ? sessionApps : savedApps;
+  const loading = consent.granted && isLoading;
 
   const deleteMutation = useMutation({
-    mutationFn: (id) => base44.entities.JobApplication.delete(id),
+    mutationFn: (id) => (sessionMode
+      ? Promise.resolve(setSessionApps(prev => prev.filter(app => app.id !== id)))
+      : base44.entities.JobApplication.delete(id)),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['jobApplications'] }),
   });
 
   const statusMutation = useMutation({
-    mutationFn: ({ id, status }) => base44.entities.JobApplication.update(id, { status }),
+    mutationFn: ({ id, status }) => (sessionMode
+      ? Promise.resolve(setSessionApps(prev => prev.map(app => app.id === id ? { ...app, status } : app)))
+      : base44.entities.JobApplication.update(id, { status })),
     onMutate: async ({ id, status }) => {
       await queryClient.cancelQueries({ queryKey: ['jobApplications'] });
       const previous = queryClient.getQueryData(['jobApplications']);
@@ -171,7 +184,7 @@ export default function JobTracker() {
     return acc;
   }, {});
 
-  const handleEdit = (app) => requireAuth(() => { setEditingApp(app); setShowForm(true); });
+  const handleEdit = (app) => withAuth(() => { setEditingApp(app); setShowForm(true); });
   const handleClose = () => { setEditingApp(null); setShowForm(false); };
 
   const toggleSelect = (id) => setSelected(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s; });
@@ -179,6 +192,11 @@ export default function JobTracker() {
   const clearSelection = () => { setSelected(new Set()); setBulkStatus(''); };
 
   const handleBulkDelete = async () => {
+    if (sessionMode) {
+      setSessionApps(prev => prev.filter(app => !selected.has(app.id)));
+      clearSelection();
+      return;
+    }
     if (!requireAuth()) return;
     setBulkWorking(true);
     await Promise.all([...selected].map(id => base44.entities.JobApplication.delete(id)));
@@ -189,6 +207,11 @@ export default function JobTracker() {
 
   const handleBulkStatus = async () => {
     if (!bulkStatus) return;
+    if (sessionMode) {
+      setSessionApps(prev => prev.map(app => selected.has(app.id) ? { ...app, status: bulkStatus } : app));
+      clearSelection();
+      return;
+    }
     if (!requireAuth()) return;
     setBulkWorking(true);
     await Promise.all([...selected].map(id => base44.entities.JobApplication.update(id, { status: bulkStatus })));
@@ -198,6 +221,11 @@ export default function JobTracker() {
   };
 
   const handleDeleteAll = async () => {
+    if (sessionMode) {
+      setSessionApps([]);
+      clearSelection();
+      return;
+    }
     const user = await currentUser();
     if (!user) return;
     await base44.entities.JobApplication.deleteMany({ created_by_id: user.id });
@@ -205,11 +233,43 @@ export default function JobTracker() {
     clearSelection();
   };
 
+  // A session-only entry lives in memory and is gone when the page closes.
+  const handleSessionSave = (record) => {
+    setSessionApps(prev => (prev.some(app => app.id === record.id)
+      ? prev.map(app => (app.id === record.id ? record : app))
+      : [record, ...prev]));
+  };
+
   // Upcoming follow-ups
   const upcomingFollowUps = applications
     .filter(a => a.follow_up_date)
     .sort((a, b) => new Date(a.follow_up_date) - new Date(b.follow_up_date))
     .slice(0, 3);
+
+  if (consent.loading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <Loader2 className="w-6 h-6 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  // Nothing is saved until the person answers: Accept to save, Decline for this session only.
+  if (consent.pending) {
+    return (
+      <div className="max-w-5xl mx-auto px-4 py-6 pb-8">
+        <h1 className="font-heading font-bold text-2xl md:text-3xl flex items-center gap-2 mb-1">
+          <Briefcase className="w-6 h-6 text-primary" /> Job Tracker
+        </h1>
+        <p className="text-muted-foreground text-sm mb-6">Track every application in one place</p>
+        <ConsentNotice
+          title={t('consent.type.job_tracker')}
+          body={t('consent.jobNotice')}
+          actions={<ConsentChoice onAccept={consent.accept} onDecline={consent.decline} />}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-6 pb-8">
@@ -221,12 +281,20 @@ export default function JobTracker() {
           </h1>
           <p className="text-muted-foreground text-sm mt-0.5">Track every application in one place</p>
         </div>
-        <Button onClick={() => requireAuth(() => setShowForm(true))} className="rounded-xl gap-2 bg-primary">
+        <Button onClick={() => withAuth(() => setShowForm(true))} className="rounded-xl gap-2 bg-primary">
           <Plus className="w-4 h-4" /> Add Job
         </Button>
       </div>
 
-      {/* Stored privately, with the delete controls close at hand */}
+      {sessionMode ? (
+        <ConsentNotice
+          className="mb-5"
+          icon={ShieldCheck}
+          title={t('consent.type.job_tracker')}
+          body={t('consent.declineJob')}
+          actions={<ConsentChoice onAccept={consent.accept} onDecline={consent.decline} />}
+        />
+      ) : (
       <ConsentNotice
         className="mb-5"
         icon={ShieldCheck}
@@ -253,6 +321,7 @@ export default function JobTracker() {
           </AlertDialog>
         }
       />
+      )}
 
       {/* Stats */}
       <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 mb-5">
@@ -339,13 +408,13 @@ export default function JobTracker() {
         </div>
       )}
 
-      {isLoading && (
+      {loading && (
         <div className="flex items-center justify-center py-16">
           <Loader2 className="w-6 h-6 animate-spin text-primary" />
         </div>
       )}
 
-      {!isLoading && filtered.length === 0 && (
+      {!loading && filtered.length === 0 && (
         <div className="text-center py-16">
           <div className="text-5xl mb-4">📋</div>
           <h3 className="font-heading font-bold text-lg mb-2">
@@ -355,7 +424,7 @@ export default function JobTracker() {
             {applications.length === 0 ? 'Start tracking your job applications to stay organised.' : 'Try selecting a different status.'}
           </p>
           {applications.length === 0 && (
-            <Button onClick={() => requireAuth(() => setShowForm(true))} className="rounded-xl gap-2">
+            <Button onClick={() => withAuth(() => setShowForm(true))} className="rounded-xl gap-2">
               <Plus className="w-4 h-4" /> Add your first application
             </Button>
           )}
@@ -368,8 +437,8 @@ export default function JobTracker() {
             key={app.id}
             app={app}
             onEdit={handleEdit}
-            onDelete={(id) => requireAuth(() => deleteMutation.mutate(id))}
-            onStatusChange={(id, status) => requireAuth(() => statusMutation.mutate({ id, status }))}
+            onDelete={(id) => withAuth(() => deleteMutation.mutate(id))}
+            onStatusChange={(id, status) => withAuth(() => statusMutation.mutate({ id, status }))}
             selected={selected.has(app.id)}
             onToggleSelect={toggleSelect}
           />
@@ -380,6 +449,8 @@ export default function JobTracker() {
       {showForm && (
         <JobApplicationForm
           application={editingApp}
+          sessionMode={sessionMode}
+          onSessionSave={handleSessionSave}
           onClose={handleClose}
           onSaved={() => {
             queryClient.invalidateQueries({ queryKey: ['jobApplications'] });

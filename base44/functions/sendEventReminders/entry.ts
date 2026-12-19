@@ -81,6 +81,16 @@ export default async function (req) {
     }
 
     const userIds = [...new Set(due.map((saved) => saved.created_by_id))];
+
+    // Only people who accepted reminder emails get one. A decline, or no answer
+    // at all, means nothing of this kind is ever sent.
+    const grantsResult = await base44.asServiceRole.entities.ConsentLog.filter({
+      consent_type: 'event_reminder',
+      status: 'accepted',
+    });
+    const grants = Array.isArray(grantsResult) ? grantsResult : grantsResult?.items || [];
+    const allowed = new Set(grants.map((grant) => grant.created_by_id));
+
     const peopleResult = await base44.asServiceRole.entities.User.filter({ id: { $in: userIds } });
     const people = Array.isArray(peopleResult) ? peopleResult : peopleResult?.items || [];
     const byId = new Map(people.map((person) => [person.id, person]));
@@ -89,6 +99,7 @@ export default async function (req) {
     const failed = [];
 
     for (const saved of due) {
+      if (!allowed.has(saved.created_by_id)) continue;
       const person = byId.get(saved.created_by_id);
       if (!person?.email) continue;
 

@@ -14,7 +14,7 @@ const STATUSES = [
 
 const SOURCES = ['LinkedIn', 'Indeed', 'Job Bank', 'Jooble', 'ZipRecruiter', 'Glassdoor', 'Monster', 'Company Website', 'Referral', 'Other'];
 
-export default function JobApplicationForm({ application, onClose, onSaved }) {
+export default function JobApplicationForm({ application, onClose, onSaved, sessionMode = false, onSessionSave }) {
   const isEdit = !!application?.id;
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
@@ -61,6 +61,16 @@ export default function JobApplicationForm({ application, onClose, onSaved }) {
 
   const handleSave = async () => {
     if (!form.job_title || !form.company) return;
+    // Declined storage: the entry lives in the page's memory only.
+    if (sessionMode) {
+      onSessionSave?.({
+        ...form,
+        id: application?.id || `session-${Date.now()}`,
+        created_date: new Date().toISOString(),
+      });
+      onSaved();
+      return;
+    }
     setSaving(true);
     try {
       if (isEdit) {

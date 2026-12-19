@@ -346,7 +346,7 @@ export default function ResumeForm({ onSave, aiAllowed = true }) {
 
       {/* Save */}
       <div className="pt-2">
-        <Button onClick={handleSave} disabled={!aiAllowed} className="w-full bg-primary hover:bg-primary/90 rounded-xl h-12 text-base font-semibold gap-2">
+        <Button onClick={handleSave} className="w-full bg-primary hover:bg-primary/90 rounded-xl h-12 text-base font-semibold gap-2">
           Generate Resume Preview →
         </Button>
       </div>

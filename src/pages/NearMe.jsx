@@ -8,6 +8,10 @@ import { useCityDetection } from '@/hooks/useCityDetection';
 import { safeHref } from '@/lib/safeUrl';
 import LocationPicker from '@/components/location/LocationPicker';
 import LocationConsent from '@/components/consent/LocationConsent';
+import { Link } from 'react-router-dom';
+import { useConsent } from '@/hooks/useConsent';
+import { CONSENT_TYPES } from '@/lib/consent';
+import { useLanguage } from '@/lib/i18n/LanguageProvider';
 
 const CATEGORY_CONFIG = {
   food_bank: { label: 'Food Banks', emoji: '🍎', color: 'bg-orange-500/10 text-orange-700 border-orange-200' },
@@ -28,8 +32,10 @@ export default function NearMe() {
   const [loaded, setLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState('all');
   const [showPicker, setShowPicker] = useState(false);
-  const [locationAsk, setLocationAsk] = useState(true);
-  const [gpsAllowed, setGpsAllowed] = useState(false);
+  const { t } = useLanguage();
+  // Allow or Not now is remembered: never asked again until changed in Profile.
+  const locationConsent = useConsent(CONSENT_TYPES.LOCATION_SHARE, '/near-me');
+  const gpsAllowed = locationConsent.granted;
 
   useEffect(() => {
     if (!cityLoading && city) fetchPlaces(city);
@@ -81,12 +87,18 @@ export default function NearMe() {
         </div>
       </div>
 
-      {locationAsk && (
+      {locationConsent.pending && (
         <LocationConsent
           className="mb-4"
-          onAllow={() => { setGpsAllowed(true); setLocationAsk(false); }}
-          onDecline={() => { setGpsAllowed(false); setLocationAsk(false); }}
+          onAllow={locationConsent.accept}
+          onDecline={locationConsent.decline}
         />
+      )}
+      {locationConsent.declined && (
+        <p className="mb-4 text-[11px] leading-relaxed text-muted-foreground">
+          {t('consent.locationOff')}{' '}
+          <Link to="/profile" className="font-semibold text-primary hover:underline">{t('consent.manageInProfile')}</Link>
+        </p>
       )}
 
       {(showPicker || (!cityLoading && !city)) && (

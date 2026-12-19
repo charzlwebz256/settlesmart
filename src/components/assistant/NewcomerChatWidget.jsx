@@ -6,11 +6,19 @@ import NexaVoiceChat from '@/components/assistant/NexaVoiceChat';
 import NexaChatPanel from '@/components/nexa/NexaChatPanel';
 import { NEXA_PORTRAIT } from '@/data/nexaPortrait';
 import { cn } from '@/lib/utils';
+import ConsentNotice from '@/components/consent/ConsentNotice';
+import ConsentChoice from '@/components/consent/ConsentChoice';
+import { useConsent } from '@/hooks/useConsent';
+import { CONSENT_TYPES } from '@/lib/consent';
+import { useLanguage } from '@/lib/i18n/LanguageProvider';
 
 // Floating entry point to Nexa: a live voice-and-video call or a written chat.
 export default function NewcomerChatWidget({ userCity, userProvince }) {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState('talk');
+  const { t } = useLanguage();
+  // No message reaches the AI before an explicit accept.
+  const nexaConsent = useConsent(CONSENT_TYPES.NEXA_AI, '/assistant');
   const guest = userCity || userProvince ? { city: userCity, province: userProvince } : null;
 
   const useChat = (withVoice) => setMode(withVoice ? 'voice' : 'type');
@@ -96,7 +104,19 @@ export default function NewcomerChatWidget({ userCity, userProvince }) {
             </div>
 
             <div className="max-h-[70vh] overflow-y-auto p-3">
-              {mode === 'talk' ? (
+              {nexaConsent.loading ? (
+                <div className="h-28 animate-pulse rounded-xl border border-border/50 bg-muted/30" />
+              ) : !nexaConsent.granted ? (
+                <ConsentNotice
+                  title={t('consent.nexaTitle')}
+                  body={t('consent.nexaBody')}
+                  actions={<ConsentChoice onAccept={() => nexaConsent.accept()} onDecline={() => nexaConsent.decline()} />}
+                >
+                  {nexaConsent.declined && (
+                    <p className="text-[11px] leading-relaxed text-muted-foreground">{t('consent.declineNexa')}</p>
+                  )}
+                </ConsentNotice>
+              ) : mode === 'talk' ? (
                 <NexaAvatarCall guest={guest} onUseChat={useChat} />
               ) : mode === 'voice' ? (
                 <NexaVoiceChat guest={guest} />

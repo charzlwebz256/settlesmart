@@ -19,7 +19,8 @@ import useMyGoogleCalendar from '@/hooks/useMyGoogleCalendar';
 import { buildCalendarItems, groupByDate } from '@/lib/calendarItems';
 import { getHolidays } from '@/lib/holidays';
 import { useLocation_ } from '@/lib/LocationContext';
-import { CONSENT_TYPES, logConsent } from '@/lib/consent';
+import { CONSENT_TYPES } from '@/lib/consent';
+import { useConsent } from '@/hooks/useConsent';
 
 const CATEGORIES = [
   { value: 'all', label: 'All' },
@@ -41,6 +42,8 @@ export default function Events() {
   const [past, setPast] = useState(false);
   const [calView, setCalView] = useState('strip'); // 'strip' | 'month' | 'year'
   const [showAddModal, setShowAddModal] = useState(false);
+  // Reminder emails are answered once, and a decline is never re-asked.
+  const reminderConsent = useConsent(CONSENT_TYPES.EVENT_REMINDER, '/events');
   const { city, province, isDetecting: cityLoading } = useLocation_();
   const source = city ? 'gps' : null;
 
@@ -102,7 +105,7 @@ export default function Events() {
           event_time: event.time || '',
           location: event.location || (event.is_online ? 'Online' : ''),
         });
-        if (remind) await logConsent(CONSENT_TYPES.EVENT_REMINDER, '/events');
+
       } catch {
         queryClient.setQueryData(['savedEvents'], previous);
       }
@@ -111,6 +114,8 @@ export default function Events() {
   };
 
   const handleSetReminder = async (event) => {
+    // Declined reminders: nothing is set, and the card says why.
+    if (!reminderConsent.granted) return;
     if (savedIds.has(event.id)) {
       const existing = savedEvents.find(s => s.event_id === event.id);
       if (existing && !existing.notify) {
@@ -125,7 +130,6 @@ export default function Events() {
         event_time: event.time || '',
         location: event.location || (event.is_online ? 'Online' : ''),
       });
-      await logConsent(CONSENT_TYPES.EVENT_REMINDER, '/events');
     }
     queryClient.invalidateQueries({ queryKey: ['savedEvents'] });
   };
@@ -413,6 +417,7 @@ export default function Events() {
                     saved={savedIds.has(item.event.id)}
                     onSave={handleSave}
                     onSetReminder={handleSetReminder}
+                    reminderConsent={reminderConsent}
                   />
                 ) : (
                   <CalendarItemCard item={item} />
