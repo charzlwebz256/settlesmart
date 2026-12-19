@@ -1,9 +1,20 @@
-import { useState } from 'react';
-import { ArrowLeft, ChevronDown, Footprints } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, ChevronDown, Footprints, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { liveForLeg } from '@/lib/journeyLive';
 import JourneyStopTimeline from '@/components/transit/JourneyStopTimeline';
+import JourneyProgressBar from '@/components/transit/JourneyProgressBar';
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 
 // Route colours come from the schedule and some are pale: the label on them stays
 // readable instead of white on yellow.
@@ -48,9 +59,25 @@ function Rail({ isLast, color, dashed }) {
 // The chosen journey, read top to bottom like a directions app: the walk to the
 // stop, the bus, any transfer, and the walk at the end. The stop list lives in
 // its own sheet, opened from the ride itself.
-export default function JourneyDetail({ option, vehicles, feedAt, onBack }) {
+export default function JourneyDetail({
+  option,
+  vehicles,
+  feedAt,
+  onBack,
+  onClose,
+  started,
+  tracked,
+  passenger,
+  destination,
+  arrived,
+  resumeSignal,
+  focusStop,
+  onEnd,
+}) {
   const [stopsOpen, setStopsOpen] = useState(false);
   const [stopsIndex, setStopsIndex] = useState(0);
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  const stopsBox = useRef(null);
 
   const legs = Array.isArray(option?.legs) ? option.legs : [];
   const pairs = [];
@@ -59,6 +86,21 @@ export default function JourneyDetail({ option, vehicles, feedAt, onBack }) {
     const ride = legs[index + 1]?.kind === 'ride' ? legs[index + 1] : null;
     if (ride) pairs.push({ board: leg, ride });
   });
+
+  // Resuming from the map opens the stop sheet on the bus the rider is on.
+  useEffect(() => {
+    if (!resumeSignal) return;
+    setStopsIndex(0);
+    setStopsOpen(true);
+  }, [resumeSignal]);
+
+  // The sheet opens on the stop the bus is at, not at the top of the list.
+  useEffect(() => {
+    if (!stopsOpen || !stopsBox.current) return;
+    const row = Number.isFinite(focusStop) ? focusStop : 0;
+    stopsBox.current.scrollTop = Math.max(0, row * 44 - 44);
+  }, [stopsOpen, focusStop]);
+
   if (!option || !pairs.length) return null;
 
   const firstWalk = legs[0]?.kind === 'walk' ? legs[0] : null;
@@ -99,15 +141,38 @@ export default function JourneyDetail({ option, vehicles, feedAt, onBack }) {
         >
           <ArrowLeft className="h-4 w-4" />
         </button>
-        <p className="text-[16px] font-semibold leading-snug text-foreground">
+        <p className="min-w-0 truncate text-[16px] font-semibold leading-snug text-foreground">
           {option.total_minutes} min · arrive {option.arrive_at}
         </p>
         {transfers > 0 && (
-          <p className="ml-auto flex-shrink-0 text-[14px] leading-snug text-muted-foreground">
+          <p className="flex-shrink-0 text-[14px] leading-snug text-muted-foreground">
             {transfers} transfer{transfers === 1 ? '' : 's'}
           </p>
         )}
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close the journey view"
+          className="-mr-1.5 ml-auto flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <X className="h-4 w-4" />
+        </button>
       </div>
+
+      {started && tracked && (
+        <JourneyProgressBar
+          option={option}
+          tracked={tracked}
+          passenger={passenger}
+          destination={destination}
+        />
+      )}
+
+      {arrived && (
+        <p className="mb-3 rounded-lg bg-primary/10 px-3 py-2 text-[14px] font-semibold text-primary">
+          You have arrived
+        </p>
+      )}
 
       <ol>
         {rows.map((row, index) => {
@@ -196,6 +261,31 @@ export default function JourneyDetail({ option, vehicles, feedAt, onBack }) {
         })}
       </ol>
 
+      {started && (
+        <button
+          type="button"
+          onClick={() => setConfirmEnd(true)}
+          className="mt-1 w-full rounded-lg py-2 text-[14px] font-semibold text-destructive transition-colors hover:bg-destructive/10"
+        >
+          End journey
+        </button>
+      )}
+
+      <AlertDialog open={confirmEnd} onOpenChange={setConfirmEnd}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>End this journey?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Live progress and the bus on the map stop updating.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep going</AlertDialogCancel>
+            <AlertDialogAction onClick={onEnd}>End journey</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <Drawer open={stopsOpen} onOpenChange={setStopsOpen} shouldScaleBackground={false}>
         <DrawerContent className="max-h-[85dvh]">
           <DrawerHeader className="pb-1 text-left">
@@ -214,7 +304,7 @@ export default function JourneyDetail({ option, vehicles, feedAt, onBack }) {
               </span>
             </DrawerTitle>
           </DrawerHeader>
-          <div className="overflow-y-auto px-4 pb-8 pt-1">
+          <div ref={stopsBox} className="max-h-[60dvh] overflow-y-auto px-4 pb-8 pt-1">
             <JourneyStopTimeline
               leg={{ ...active.ride, route_color: active.board.route_color }}
               vehicle={liveForLeg(active.ride, vehicles, feedAt)}

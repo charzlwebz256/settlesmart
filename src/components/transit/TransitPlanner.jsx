@@ -33,7 +33,7 @@ import usePlaceSuggestions from '@/hooks/usePlaceSuggestions';
 import JourneySearch from '@/components/transit/JourneySearch';
 import JourneyDetail from '@/components/transit/JourneyDetail';
 import JourneyBottomBar from '@/components/transit/JourneyBottomBar';
-import JourneyTrackingPanel from '@/components/transit/JourneyTrackingPanel';
+import JourneyResumePill from '@/components/transit/JourneyResumePill';
 import JourneyAlert from '@/components/transit/JourneyAlert';
 import JourneyMapRail from '@/components/transit/JourneyMapRail';
 import RouteOptionsScreen from '@/components/transit/RouteOptionsScreen';
@@ -47,6 +47,7 @@ import BusRadiusControl from '@/components/transit/BusRadiusControl';
 import useNearbyBuses, { DEFAULT_BUS_RADIUS } from '@/hooks/useNearbyBuses';
 import useStartPoint from '@/hooks/useStartPoint';
 import { saveJourney } from '@/lib/startPoint';
+import { saveRunningJourney, loadRunningJourney, clearRunningJourney } from '@/lib/runningJourney';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
 import { edmontonNow } from '@/lib/edmontonTime';
 import { timeChoiceLabel } from '@/lib/journeyTime';
@@ -145,6 +146,10 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   const [optionsOpen, setOptionsOpen] = useState(false);
   // Following the journey: the rider's own position, their bus and the next move.
   const [tracking, setTracking] = useState(false);
+  // Closing the journey view hides it; only End stops the run.
+  const [journeyViewOpen, setJourneyViewOpen] = useState(true);
+  const [journeyArrived, setJourneyArrived] = useState(false);
+  const [resumeSignal, setResumeSignal] = useState(0);
   const [dismissedAlert, setDismissedAlert] = useState(null);
   const [journeySaved, setJourneySaved] = useState(false);
   // The bus route drawn over the map, hidden on request until the next journey.
@@ -474,6 +479,10 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     setJourney((current) => ({ ...current, loading: true, error: null }));
     setJourneySaved(false);
     setTracking(false);
+    setJourneyArrived(false);
+    setJourneyViewOpen(true);
+    setResumeSignal(0);
+    clearRunningJourney();
     setDismissedAlert(null);
     setRailOpen(true);
     try {
@@ -529,6 +538,10 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     setJourney({ options: [], loading: false, error: null });
     setJourneySaved(false);
     setTracking(false);
+    setJourneyArrived(false);
+    setJourneyViewOpen(true);
+    setResumeSignal(0);
+    clearRunningJourney();
     setDismissedAlert(null);
     setRailOpen(true);
   };
@@ -588,6 +601,75 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
         : null,
     [tracking, journey.options, journeyIndex, live.vehicles, live.fetchedAt, position?.lat, position?.lng, lastFixAt, clock]
   );
+
+  // The stop the bus is at, so resuming opens the sheet where the rider is.
+  const currentStopIndex = tracked?.state?.live ? Math.max(0, Math.floor(tracked.state.position)) : 0;
+
+  const persistJourney = (viewOpen) => {
+    const option = journey.options[journeyIndex];
+    if (!option) return;
+    saveRunningJourney({ option, to: endCoords, viewOpen });
+  };
+
+  const startJourney = () => {
+    // One fresh reading as the journey starts, instead of polling faster.
+    live.refresh?.();
+    setTracking(true);
+    setJourneyArrived(false);
+    setDismissedAlert(null);
+    setJourneyViewOpen(true);
+    persistJourney(true);
+  };
+
+  const endJourney = () => {
+    setTracking(false);
+    setJourneyArrived(false);
+    setDismissedAlert(null);
+    setJourneyViewOpen(false);
+    clearRunningJourney();
+  };
+
+  const closeJourneyView = () => {
+    setJourneyViewOpen(false);
+    persistJourney(false);
+  };
+
+  const resumeJourney = () => {
+    setJourneyViewOpen(true);
+    setResumeSignal((count) => count + 1);
+    persistJourney(true);
+  };
+
+  // A running journey survives a reload or a trip to another page.
+  const restoredRef = useRef(false);
+  useEffect(() => {
+    if (restoredRef.current) return;
+    restoredRef.current = true;
+    const saved = loadRunningJourney();
+    if (!saved?.option) return;
+    setJourney({ options: [saved.option], loading: false, error: null });
+    setJourneyIndex(0);
+    setTracking(true);
+    setJourneyViewOpen(saved.viewOpen !== false);
+    if (Array.isArray(saved.to)) setEndCoords(saved.to);
+  }, []);
+
+  // Getting to the destination ends the run on its own.
+  useEffect(() => {
+    if (!tracking || journeyArrived || !position || !endCoords) return;
+    if (distanceMeters(position, { lat: endCoords[0], lng: endCoords[1] }) > 60) return;
+    setJourneyArrived(true);
+    setTracking(false);
+    setDismissedAlert(null);
+    clearRunningJourney();
+  }, [tracking, journeyArrived, position?.lat, position?.lng, endCoords?.join(',')]);
+
+  // The arrival note stays for a moment, then the map is the screen again.
+  useEffect(() => {
+    if (!journeyArrived) return undefined;
+    const id = setTimeout(() => setJourneyArrived(false), 10000);
+    return () => clearTimeout(id);
+  }, [journeyArrived]);
 
   // The rider's bus is always drawn, even when it is further out than the radius.
   const mapVehicles = useMemo(() => {
@@ -748,20 +830,9 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
           }
         />
 
-        {tracked && (
-          <JourneyTrackingPanel
-            tracking={tracked}
-            address={myAddress}
-            accuracy={accuracy}
-            feedUnavailable={live.unavailable}
-            onStop={() => {
-              setTracking(false);
-              setDismissedAlert(null);
-            }}
-          />
-        )}
-
-        {(journey.loading || journey.error || journey.options.length > 0) && (
+        {(journey.loading ||
+          journey.error ||
+          (journey.options[journeyIndex] && journeyViewOpen)) && (
           <section className="rounded-2xl border border-border/60 bg-card p-3">
             {journey.loading && (
               <p className="flex items-center gap-2 text-[11px] font-semibold text-muted-foreground">
@@ -772,12 +843,21 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
             {!journey.loading && journey.error && (
               <p className="text-[11px] leading-snug text-muted-foreground">{journey.error}</p>
             )}
-            {!journey.loading && journey.options[journeyIndex] && (
+            {!journey.loading && journey.options[journeyIndex] && journeyViewOpen && (
               <JourneyDetail
                 option={journey.options[journeyIndex]}
                 vehicles={live.vehicles}
                 feedAt={live.fetchedAt}
                 onBack={() => setOptionsOpen(true)}
+                onClose={closeJourneyView}
+                started={tracking}
+                tracked={tracked}
+                passenger={position}
+                destination={destinationPoint}
+                arrived={journeyArrived}
+                resumeSignal={resumeSignal}
+                focusStop={currentStopIndex}
+                onEnd={endJourney}
               />
             )}
           </section>
@@ -1003,17 +1083,21 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
       </aside>
     </div>
 
+      {tracking && !journeyViewOpen && journey.options[journeyIndex] && (
+        <JourneyResumePill
+          routeShort={tracked?.board?.route_short || ''}
+          minutes={tracked?.state?.live ? tracked.state.remainingMinutes : tracked?.ride?.minutes || 0}
+          color={tracked?.board?.route_color}
+          onResume={resumeJourney}
+        />
+      )}
+
       {journey.options[journeyIndex] && (
         <JourneyBottomBar
           option={journey.options[journeyIndex]}
           started={tracking}
           saved={journeySaved}
-          onStart={() => {
-            // One fresh reading as the journey starts, instead of polling faster.
-            live.refresh?.();
-            setTracking(true);
-            setDismissedAlert(null);
-          }}
+          onStart={startJourney}
           onSave={saveCurrentJourney}
         />
       )}
