@@ -19,6 +19,7 @@ import useMyGoogleCalendar from '@/hooks/useMyGoogleCalendar';
 import { buildCalendarItems, groupByDate } from '@/lib/calendarItems';
 import { getHolidays } from '@/lib/holidays';
 import { useLocation_ } from '@/lib/LocationContext';
+import { CONSENT_TYPES, logConsent } from '@/lib/consent';
 
 const CATEGORIES = [
   { value: 'all', label: 'All' },
@@ -79,7 +80,7 @@ export default function Events() {
 
   const savedIds = new Set(savedEvents.map(s => s.event_id));
 
-  const handleSave = async (event) => {
+  const handleSave = async (event, remind = false) => {
     const wasSaved = savedIds.has(event.id);
     const previous = queryClient.getQueryData(['savedEvents']);
     if (wasSaved) {
@@ -91,16 +92,17 @@ export default function Events() {
         queryClient.setQueryData(['savedEvents'], previous);
       }
     } else {
-      queryClient.setQueryData(['savedEvents'], old => [...(old || []), { id: 'optimistic-' + event.id, event_id: event.id, notify: true }]);
+      queryClient.setQueryData(['savedEvents'], old => [...(old || []), { id: 'optimistic-' + event.id, event_id: event.id, notify: !!remind }]);
       try {
         await base44.entities.SavedEvent.create({
           event_id: event.id,
-          notify: true,
+          notify: !!remind,
           event_title: event.title,
           event_date: event.date,
           event_time: event.time || '',
           location: event.location || (event.is_online ? 'Online' : ''),
         });
+        if (remind) await logConsent(CONSENT_TYPES.EVENT_REMINDER, '/events');
       } catch {
         queryClient.setQueryData(['savedEvents'], previous);
       }
@@ -123,6 +125,7 @@ export default function Events() {
         event_time: event.time || '',
         location: event.location || (event.is_online ? 'Online' : ''),
       });
+      await logConsent(CONSENT_TYPES.EVENT_REMINDER, '/events');
     }
     queryClient.invalidateQueries({ queryKey: ['savedEvents'] });
   };

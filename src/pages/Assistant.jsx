@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { base44 } from '@/api/base44Client';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { Sparkles, MapPin, ChevronRight, Pencil, MessageCircle, Mic, Keyboard, Volume2 } from 'lucide-react';
+import { Sparkles, MapPin, ChevronRight, Pencil, MessageCircle, Mic, Keyboard, Volume2, ShieldCheck } from 'lucide-react';
 import NexaQuickStart from '@/components/assistant/NexaQuickStart';
 import StartingPoints from '@/components/assistant/StartingPoints';
 import NexaAvatarCall from '@/components/assistant/NexaAvatarCall';
@@ -11,6 +11,9 @@ import NexaChatPanel from '@/components/nexa/NexaChatPanel';
 import { useAuth } from '@/lib/AuthContext';
 import { useLocation_ } from '@/lib/LocationContext';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
+import ConsentNotice from '@/components/consent/ConsentNotice';
+import { useConsent } from '@/hooks/useConsent';
+import { CONSENT_TYPES } from '@/lib/consent';
 
 const STATUS_LABELS = {
   permanent_resident: 'Permanent resident',
@@ -28,6 +31,8 @@ export default function Assistant() {
   const { t, isEnglish } = useLanguage();
   const [guest, setGuest] = useState(null);
   const [mode, setMode] = useState('talk');
+  const [noticeOpen, setNoticeOpen] = useState(false);
+  const nexaConsent = useConsent(CONSENT_TYPES.NEXA_AI, '/assistant');
 
   const useChat = (withVoice) => setMode(withVoice ? 'voice' : 'type');
 
@@ -110,8 +115,32 @@ export default function Assistant() {
               Personalised for {[guest.city, guest.province].filter(Boolean).join(', ')} · {guest.roleLabel} · {guest.goalLabel}
             </span>
           )}
+          <button
+            type="button"
+            onClick={() => setNoticeOpen((prev) => !prev)}
+            className="ml-auto inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline"
+          >
+            <ShieldCheck className="h-3 w-3" /> {t('consent.nexaNoticeLink')}
+          </button>
         </div>
       </div>
+
+      {noticeOpen && (
+        <ConsentNotice
+          className="mb-4"
+          title={t('consent.nexaTitle')}
+          body={t('consent.nexaBody')}
+          actions={
+            <button
+              type="button"
+              onClick={() => setNoticeOpen(false)}
+              className="rounded-lg border border-border/60 px-2.5 py-1 text-[11px] font-semibold text-muted-foreground"
+            >
+              {t('consent.dismiss')}
+            </button>
+          }
+        />
+      )}
 
       <div className="mb-4 inline-flex rounded-xl border border-border/50 bg-card p-1">
         <button
@@ -155,7 +184,23 @@ export default function Assistant() {
         </div>
       )}
 
-      {mode === 'talk' ? (
+      {nexaConsent.loading ? (
+        <div className="h-40 animate-pulse rounded-2xl border border-border/50 bg-muted/30" />
+      ) : !nexaConsent.granted ? (
+        <ConsentNotice
+          title={t('consent.nexaTitle')}
+          body={t('consent.nexaBody')}
+          actions={
+            <button
+              type="button"
+              onClick={() => nexaConsent.accept()}
+              className="rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
+            >
+              {t('consent.nexaAccept')}
+            </button>
+          }
+        />
+      ) : mode === 'talk' ? (
       <div className="grid grid-cols-1 gap-5 md:grid-cols-[minmax(0,20rem)_1fr] md:items-start">
         <NexaAvatarCall guest={guestContext} onUseChat={useChat} />
 

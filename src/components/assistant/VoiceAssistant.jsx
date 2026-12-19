@@ -33,10 +33,11 @@ const NAVIGATION_MAP = {
 
 export default function VoiceAssistant() {
   const navigate = useNavigate();
-  const { language } = useLanguage();
+  const { language, t } = useLanguage();
   const [isListening, setIsListening] = useState(false);
   const [loading, setLoading] = useState(false);
   const [transcript, setTranscript] = useState('');
+  const [micNotice, setMicNotice] = useState(false);
   const [siteData, setSiteData] = useState(null);
   const recognitionRef = useRef(null);
   const welcomeShownRef = useRef(false);
@@ -91,13 +92,18 @@ export default function VoiceAssistant() {
     }
   };
 
+  const startListening = () => {
+    setTranscript('');
+    stopNexaVoice();
+    recognitionRef.current?.start();
+  };
+
   const toggleListening = () => {
     if (isListening) {
       recognitionRef.current?.stop();
     } else {
-      setTranscript('');
-      stopNexaVoice();
-      recognitionRef.current?.start();
+      // The explanation comes first, so the browser prompt never appears unannounced.
+      setMicNotice(true);
     }
   };
 
@@ -141,6 +147,28 @@ export default function VoiceAssistant() {
   };
 
   return (
+    <>
+      {micNotice && (
+        <div className="fixed bottom-36 left-4 right-4 z-40 max-w-xs rounded-2xl border border-border bg-card p-3 shadow-xl md:bottom-24">
+          <p className="text-[11px] leading-relaxed text-muted-foreground">{t('consent.micExplain')}</p>
+          <div className="mt-2 flex gap-2">
+            <button
+              type="button"
+              onClick={() => { setMicNotice(false); startListening(); }}
+              className="rounded-lg bg-primary px-2.5 py-1.5 text-[11px] font-semibold text-primary-foreground"
+            >
+              {t('consent.micAllow')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMicNotice(false)}
+              className="rounded-lg border border-border/60 px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground"
+            >
+              {t('consent.micCancel')}
+            </button>
+          </div>
+        </div>
+      )}
     <button
       onClick={toggleListening}
       disabled={loading}
@@ -163,5 +191,6 @@ export default function VoiceAssistant() {
         )}
       </div>
     </button>
+    </>
   );
 }

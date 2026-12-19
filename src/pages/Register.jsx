@@ -10,6 +10,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Mail, Lock, Loader2, AlertCircle, ArrowLeft } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
+import ConsentCheckbox from '@/components/consent/ConsentCheckbox';
+import { CONSENT_TYPES, logConsent, queueConsent } from '@/lib/consent';
 
 export default function Register() {
   // Carried through register → OTP → redirect, so the MCP OAuth consent round-trip completes
@@ -23,11 +25,13 @@ export default function Register() {
   const [loading, setLoading] = useState(false);
   const [stage, setStage] = useState('details'); // details | otp
   const [resendCooldown, setResendCooldown] = useState(0);
+  const [agreed, setAgreed] = useState(false);
   const { t } = useLanguage();
 
   const handleDetails = async (e) => {
     e.preventDefault();
     setError('');
+    if (!agreed) { setError(t('consent.agreeTerms')); return; }
     if (password !== confirm) { setError('Passwords do not match.'); return; }
     if (password.length < 8) { setError('Password must be at least 8 characters.'); return; }
     setLoading(true);
@@ -51,10 +55,16 @@ export default function Register() {
       // A verified account on an app that requires two-factor authentication gets
       // a challenge here, and the second step runs on this page.
       if (res?.mfa_required) {
+        // No session yet: the terms consent is written once the second step ends.
+        queueConsent(CONSENT_TYPES.ACCOUNT_TERMS, '/register');
         setChallenge(res);
         return;
       }
-      if (res?.access_token) base44.auth.setToken(res.access_token);
+      if (res?.access_token) {
+        base44.auth.setToken(res.access_token);
+        // The account is live now, so the terms consent is recorded with its version and time.
+        await logConsent(CONSENT_TYPES.ACCOUNT_TERMS, '/register');
+      }
       window.location.href = fromUrl;
     } catch (err) {
       setError(err.message || 'Invalid code. Please try again.');
@@ -81,8 +91,11 @@ export default function Register() {
 
   const handleGoogle = async () => {
     setError('');
+    if (!agreed) { setError(t('consent.agreeTerms')); return; }
     setLoading(true);
     try {
+      // The provider leaves the page, so the consent is queued and written on return.
+      queueConsent(CONSENT_TYPES.ACCOUNT_TERMS, '/register');
       await signInWithProvider('google', fromUrl);
     } catch (err) {
       setError(err.message || 'Google sign-in failed.');
@@ -123,7 +136,14 @@ export default function Register() {
 
           {stage === 'details' ? (
             <>
-              <Button variant="outline" className="w-full mb-4" onClick={handleGoogle} disabled={loading}>
+              <ConsentCheckbox
+                id="account-consent"
+                checked={agreed}
+                onChange={setAgreed}
+                disabled={loading}
+                className="mb-4"
+              />
+              <Button variant="outline" className="w-full mb-4" onClick={handleGoogle} disabled={loading || !agreed}>
                 <svg className="w-4 h-4" viewBox="0 0 24 24">
                   <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/>
                   <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z"/>
@@ -158,7 +178,7 @@ export default function Register() {
                     <Input id="confirm" type="password" required value={confirm} onChange={e => setConfirm(e.target.value)} placeholder="Re-enter password" className="pl-9" disabled={loading} />
                   </div>
                 </div>
-                <Button type="submit" className="w-full" disabled={loading}>
+                <Button type="submit" className="w-full" disabled={loading || !agreed}>
                   {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : t('auth.registerButton')}
                 </Button>
               </form>

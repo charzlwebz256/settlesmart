@@ -1,10 +1,14 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { useAuth } from '@/lib/AuthContext';
 import { currentUser } from '@/lib/guestUser';
 import { Button } from '@/components/ui/button';
-import { Plus, Briefcase, Loader2, ExternalLink, Calendar, Trash2, Edit3, ChevronDown, ChevronUp, Link as LinkIcon, CheckSquare, Square, X } from 'lucide-react';
+import { Plus, Briefcase, Loader2, ExternalLink, Calendar, Trash2, Edit3, ChevronDown, ChevronUp, Link as LinkIcon, CheckSquare, Square, X, ShieldCheck } from 'lucide-react';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
+import ConsentNotice from '@/components/consent/ConsentNotice';
+import { useLanguage } from '@/lib/i18n/LanguageProvider';
+import { CONSENT_TYPES, logConsent } from '@/lib/consent';
 import { cn } from '@/lib/utils';
 import { format, parseISO, isPast, isToday } from 'date-fns';
 import JobApplicationForm from '@/components/jobs/JobApplicationForm';
@@ -111,6 +115,8 @@ function ApplicationCard({ app, onEdit, onDelete, onStatusChange, selected, onTo
 
 export default function JobTracker() {
   const queryClient = useQueryClient();
+  const { t } = useLanguage();
+  const loggedRef = useRef(false);
   const [editingApp, setEditingApp] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [activeColumn, setActiveColumn] = useState('all');
@@ -128,6 +134,14 @@ export default function JobTracker() {
       return base44.entities.JobApplication.list('-created_date', 200);
     },
   });
+
+  // The notice is accepted by using the tracker, so the consent is written on
+  // the first saved application.
+  useEffect(() => {
+    if (loggedRef.current || applications.length === 0) return;
+    loggedRef.current = true;
+    logConsent(CONSENT_TYPES.JOB_TRACKER, '/job-tracker');
+  }, [applications.length]);
 
   const deleteMutation = useMutation({
     mutationFn: (id) => base44.entities.JobApplication.delete(id),
@@ -183,6 +197,14 @@ export default function JobTracker() {
     setBulkWorking(false);
   };
 
+  const handleDeleteAll = async () => {
+    const user = await currentUser();
+    if (!user) return;
+    await base44.entities.JobApplication.deleteMany({ created_by_id: user.id });
+    await queryClient.invalidateQueries({ queryKey: ['jobApplications'] });
+    clearSelection();
+  };
+
   // Upcoming follow-ups
   const upcomingFollowUps = applications
     .filter(a => a.follow_up_date)
@@ -203,6 +225,34 @@ export default function JobTracker() {
           <Plus className="w-4 h-4" /> Add Job
         </Button>
       </div>
+
+      {/* Stored privately, with the delete controls close at hand */}
+      <ConsentNotice
+        className="mb-5"
+        icon={ShieldCheck}
+        body={t('consent.jobNotice')}
+        actions={
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button size="sm" variant="outline" className="gap-1.5 rounded-xl text-xs text-destructive hover:text-destructive">
+                <Trash2 className="w-3.5 h-3.5" /> {t('consent.deleteAll')}
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>{t('consent.deleteAll')}</AlertDialogTitle>
+                <AlertDialogDescription>{t('consent.deleteAllConfirm')}</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel className="rounded-xl">{t('common.cancel')}</AlertDialogCancel>
+                <AlertDialogAction onClick={handleDeleteAll} className="rounded-xl bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                  {t('consent.deleteAll')}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        }
+      />
 
       {/* Stats */}
       <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 mb-5">

@@ -27,12 +27,13 @@ const BUSY_PROMPT =
 // Hands-free voice conversation: speak straight to Nexa, she answers out loud.
 export default function NexaVoiceChat({ guest = null, profile = null, className, onAnswer }) {
   const { pathname } = useLocation();
-  const { language } = useLanguage();
+  const { language, t } = useLanguage();
   const historyRef = useRef([]);
   const [status, setStatus] = useState('idle');
   const [youSpeaking, setYouSpeaking] = useState(false);
   const [error, setError] = useState(null);
   const [paused, setPaused] = useState(false);
+  const [micNotice, setMicNotice] = useState(false);
   const activeRef = useRef(false);
   const speakingRef = useRef(false);
   const pausedRef = useRef(false);
@@ -216,6 +217,7 @@ export default function NexaVoiceChat({ guest = null, profile = null, className,
 
   const start = async () => {
     if (!supported) return;
+    setMicNotice(false);
     setError(null);
     const mic = await requestMicrophone();
     if (!mic.ok) {
@@ -266,15 +268,36 @@ export default function NexaVoiceChat({ guest = null, profile = null, className,
               <p className="mx-auto max-w-[17rem] text-xs leading-relaxed text-white/80">
                 Just speak. She hears you and answers out loud, then listens again when she is finished.
               </p>
-              <Button onClick={start} className="mt-1 gap-1.5 rounded-xl" disabled={!supported}>
-                <Mic className="h-4 w-4" />
-                Start voice chat
-              </Button>
-              <p className="text-[10px] text-white/70">
-                {supported
-                  ? 'Microphone access is needed. Your camera stays off.'
-                  : 'This browser cannot use the microphone. Try Chrome, Edge or Safari.'}
-              </p>
+              {micNotice ? (
+                <div className="mx-auto mt-1 w-full max-w-[18rem] rounded-xl bg-black/65 p-3 text-left backdrop-blur">
+                  <p className="text-[11px] leading-relaxed text-white/85">{t('consent.micExplain')}</p>
+                  <div className="mt-2 flex gap-2">
+                    <Button size="sm" onClick={start} className="gap-1.5 rounded-lg text-xs">
+                      <Mic className="h-3.5 w-3.5" /> {t('consent.micAllow')}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setMicNotice(false)}
+                      className="rounded-lg border-white/40 bg-transparent text-xs text-white hover:bg-white/10 hover:text-white"
+                    >
+                      {t('consent.micCancel')}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <Button onClick={() => setMicNotice(true)} className="mt-1 gap-1.5 rounded-xl" disabled={!supported}>
+                    <Mic className="h-4 w-4" />
+                    Start voice chat
+                  </Button>
+                  <p className="text-[10px] text-white/70">
+                    {supported
+                      ? 'Microphone access is needed. Your camera stays off.'
+                      : 'This browser cannot use the microphone. Try Chrome, Edge or Safari.'}
+                  </p>
+                </>
+              )}
             </div>
           ) : (
             <p className="text-[11px] font-medium text-white/85">

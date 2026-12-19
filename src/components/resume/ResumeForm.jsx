@@ -18,7 +18,7 @@ const emptyEdu = () => ({ degree: '', school: '', location: '', year: '', field:
 const emptyCert = () => ({ name: '', issuer: '', year: '' });
 const emptyVolunteer = () => ({ role: '', org: '', period: '', description: '' });
 
-export default function ResumeForm({ onSave }) {
+export default function ResumeForm({ onSave, aiAllowed = true }) {
   const [format, setFormat] = useState('reverse_chronological');
   const [tone, setTone] = useState('Professional');
   const [lang, setLang] = useState('en');
@@ -147,7 +147,7 @@ export default function ResumeForm({ onSave }) {
           placeholder="Paste the job description here..."
           className={`${inputCls} resize-none`} />
         {jobDesc.trim() && (
-          <Button size="sm" variant="outline" onClick={aiOptimizeForJob} disabled={loadingAI === 'optimize'} className="gap-1.5 text-xs rounded-lg border-primary/30 text-primary">
+          <Button size="sm" variant="outline" onClick={aiOptimizeForJob} disabled={loadingAI === 'optimize' || !aiAllowed} className="gap-1.5 text-xs rounded-lg border-primary/30 text-primary">
             {loadingAI === 'optimize' ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
             Analyze & Optimize
           </Button>
@@ -191,7 +191,7 @@ export default function ResumeForm({ onSave }) {
             <textarea value={summary} onChange={e => setSummary(e.target.value)} rows={4}
               placeholder="Write a 2-3 sentence summary highlighting your key value to employers..."
               className={`${inputCls} resize-none`} />
-            <Button size="sm" onClick={aiGenerateSummary} disabled={loadingAI === 'summary'} className="gap-1.5 text-xs rounded-lg bg-primary">
+            <Button size="sm" onClick={aiGenerateSummary} disabled={loadingAI === 'summary' || !aiAllowed} className="gap-1.5 text-xs rounded-lg bg-primary">
               {loadingAI === 'summary' ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
               AI Generate Summary
             </Button>
@@ -229,7 +229,7 @@ export default function ResumeForm({ onSave }) {
                     <div key={bi} className="flex gap-1.5 mb-1.5">
                       <span className="text-primary font-bold text-sm mt-2 flex-shrink-0">•</span>
                       <input value={b} onChange={e => setJobs(jobs.map((j,i)=>i===idx?{...j,bullets:j.bullets.map((bl,bli)=>bli===bi?e.target.value:bl)}:j))} placeholder='e.g. "Managed team of 5, improving efficiency by 20%"' className={`${inputCls} flex-1`} />
-                      <button onClick={() => aiEnhanceBullet(idx, bi)} disabled={!!loadingAI} title="AI enhance" className="p-2 text-primary hover:bg-primary/10 rounded-lg transition-colors flex-shrink-0">
+                      <button onClick={() => aiEnhanceBullet(idx, bi)} disabled={!!loadingAI || !aiAllowed} title="AI enhance" className="p-2 text-primary hover:bg-primary/10 rounded-lg transition-colors flex-shrink-0 disabled:opacity-40">
                         {loadingAI === `bullet-${idx}-${bi}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
                       </button>
                       {job.bullets.length > 1 && (
@@ -346,7 +346,7 @@ export default function ResumeForm({ onSave }) {
 
       {/* Save */}
       <div className="pt-2">
-        <Button onClick={handleSave} className="w-full bg-primary hover:bg-primary/90 rounded-xl h-12 text-base font-semibold gap-2">
+        <Button onClick={handleSave} disabled={!aiAllowed} className="w-full bg-primary hover:bg-primary/90 rounded-xl h-12 text-base font-semibold gap-2">
           Generate Resume Preview →
         </Button>
       </div>

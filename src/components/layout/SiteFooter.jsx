@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ShieldCheck, FileText, HelpCircle, MessageSquareHeart, ArrowRight, ArrowUp } from 'lucide-react';
 import { FEEDBACK_URL } from '@/lib/gmailLink';
+import AnalyticsNotice from '@/components/consent/AnalyticsNotice';
 
 const LOGO = 'https://media.base44.com/images/public/69f2dbb716d886c9c4ab31fc/34a7de8f6_generated_image.png';
 
@@ -81,6 +82,7 @@ export default function SiteFooter() {
         </div>
 
         <div className="relative mt-5 flex flex-col items-center gap-2 border-t border-border/50 pt-4 text-center">
+          <AnalyticsNotice />
           <p className="text-xs text-muted-foreground">&copy; {year} SettleSmart Canada</p>
           <p className="text-[11px] leading-relaxed text-muted-foreground/80">
             Guidance only. Always confirm details with the official source before acting.

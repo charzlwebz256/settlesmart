@@ -85,6 +85,7 @@ export default function NexaChatPanel({
   const micSpeechTimer = useRef(null);
   const [speakReplies, setSpeakReplies] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [micNotice, setMicNotice] = useState(false);
   const endRef = useRef(null);
   const { listen, listening, recognitionSupported, speak, stopSpeaking, stopListening, speaking, speechSupported } = useSpeech();
 
@@ -94,9 +95,10 @@ export default function NexaChatPanel({
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [active.messages.length, sending]);
 
-  // Opened from the call screen when live minutes are spent: start the microphone once.
+  // Opened from the call screen when live minutes are spent: explain the mic first,
+  // so the browser prompt never appears unannounced.
   useEffect(() => {
-    if (autoListen && recognitionSupported) listen(setInput);
+    if (autoListen && recognitionSupported) setMicNotice(true);
   }, [autoListen]);
 
   useEffect(() => {
@@ -191,6 +193,15 @@ export default function NexaChatPanel({
   const toggleSpeak = () => {
     if (speakReplies) stopSpeaking();
     setSpeakReplies(!speakReplies);
+  };
+
+  const startListening = () => {
+    listen((text) => {
+      setInput(text);
+      setYouSpeaking(true);
+      clearTimeout(micSpeechTimer.current);
+      micSpeechTimer.current = setTimeout(() => setYouSpeaking(false), 1200);
+    });
   };
 
   const empty = active.messages.length === 0;
@@ -358,6 +369,26 @@ export default function NexaChatPanel({
 
       {lastAnswer && <div className="px-3.5 pb-1"><NexaInfoPanel text={lastAnswer} /></div>}
 
+      {micNotice && (
+        <div className="flex flex-wrap items-center gap-2 border-t border-border/50 bg-primary/5 px-3 py-2">
+          <p className="min-w-0 flex-1 text-[11px] leading-relaxed text-muted-foreground">{t('consent.micExplain')}</p>
+          <button
+            type="button"
+            onClick={() => { setMicNotice(false); startListening(); }}
+            className="rounded-lg bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground"
+          >
+            {t('consent.micAllow')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMicNotice(false)}
+            className="rounded-lg border border-border/60 px-2.5 py-1 text-[11px] font-semibold text-muted-foreground"
+          >
+            {t('consent.micCancel')}
+          </button>
+        </div>
+      )}
+
       <NexaComposer
         value={input}
         onChange={setInput}
@@ -373,12 +404,8 @@ export default function NexaChatPanel({
             setYouSpeaking(false);
             return;
           }
-          listen((text) => {
-            setInput(text);
-            setYouSpeaking(true);
-            clearTimeout(micSpeechTimer.current);
-            micSpeechTimer.current = setTimeout(() => setYouSpeaking(false), 1200);
-          });
+          // Explain what the microphone is for before the browser asks.
+          setMicNotice(true);
         }}
         listening={listening}
         micSupported={recognitionSupported}

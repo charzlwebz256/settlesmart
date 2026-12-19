@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
 import { Button } from '@/components/ui/button';
@@ -8,6 +8,10 @@ import {
   Sparkles, Globe, Users, CheckCircle2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useLanguage } from '@/lib/i18n/LanguageProvider';
+import ConsentNotice from '@/components/consent/ConsentNotice';
+import ConsentCheckbox from '@/components/consent/ConsentCheckbox';
+import { CONSENT_TYPES, logConsent } from '@/lib/consent';
 
 const provinces = [
   'Alberta', 'British Columbia', 'Manitoba', 'New Brunswick',
@@ -43,8 +47,11 @@ const languages = [
 
 export default function Onboarding() {
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const [step, setStep] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [agreed, setAgreed] = useState(false);
+  const loggedRef = useRef(false);
   const [data, setData] = useState({
     immigration_status: '',
     province: '',
@@ -89,10 +96,18 @@ export default function Onboarding() {
   const steps = [
     // Step 0: Status
     <div key="status" className="space-y-6">
-      <div className="text-center mb-8">
+      <div className="text-center mb-6">
         <h2 className="font-heading font-bold text-2xl mb-2">Welcome to Canada! 🍁</h2>
         <p className="text-muted-foreground">What best describes your immigration status?</p>
       </div>
+      <ConsentNotice title={t('consent.onboardingTitle')} body={t('consent.onboardingBody')}>
+        <ConsentCheckbox
+          id="onboarding-consent"
+          checked={agreed}
+          onChange={setAgreed}
+          label={t('consent.onboardingAgree')}
+        />
+      </ConsentNotice>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {statuses.map(s => (
           <button
@@ -229,7 +244,7 @@ export default function Onboarding() {
   ];
 
   const canProceed = [
-    data.immigration_status,
+    data.immigration_status && agreed,
     data.province && data.city,
     data.language_preference,
     data.interests.length > 0,
@@ -283,7 +298,16 @@ export default function Onboarding() {
             size="lg"
             className="rounded-xl flex-1 bg-primary hover:bg-primary/90"
             disabled={!canProceed || saving}
-            onClick={step < steps.length - 1 ? () => setStep(s => s + 1) : handleFinish}
+            onClick={step < steps.length - 1
+              ? () => {
+                  // Agreeing to the personalisation notice is recorded once, as they move on.
+                  if (step === 0 && agreed && !loggedRef.current) {
+                    loggedRef.current = true;
+                    logConsent(CONSENT_TYPES.ONBOARDING_PROFILE, '/onboarding');
+                  }
+                  setStep(s => s + 1);
+                }
+              : handleFinish}
           >
             {saving ? 'Setting up...' : step < steps.length - 1 ? 'Continue' : 'Finish Setup'}
             {!saving && <ArrowRight className="w-4 h-4 ml-2" />}

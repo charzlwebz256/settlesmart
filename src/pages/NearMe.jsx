@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { useCityDetection } from '@/hooks/useCityDetection';
 import { safeHref } from '@/lib/safeUrl';
 import LocationPicker from '@/components/location/LocationPicker';
+import LocationConsent from '@/components/consent/LocationConsent';
 
 const CATEGORY_CONFIG = {
   food_bank: { label: 'Food Banks', emoji: '🍎', color: 'bg-orange-500/10 text-orange-700 border-orange-200' },
@@ -27,6 +28,8 @@ export default function NearMe() {
   const [loaded, setLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState('all');
   const [showPicker, setShowPicker] = useState(false);
+  const [locationAsk, setLocationAsk] = useState(true);
+  const [gpsAllowed, setGpsAllowed] = useState(false);
 
   useEffect(() => {
     if (!cityLoading && city) fetchPlaces(city);
@@ -78,9 +81,17 @@ export default function NearMe() {
         </div>
       </div>
 
+      {locationAsk && (
+        <LocationConsent
+          className="mb-4"
+          onAllow={() => { setGpsAllowed(true); setLocationAsk(false); }}
+          onDecline={() => { setGpsAllowed(false); setLocationAsk(false); }}
+        />
+      )}
+
       {(showPicker || (!cityLoading && !city)) && (
         <div className="mb-4 rounded-2xl border border-border/60 bg-card p-4">
-          <LocationPicker onDone={() => setShowPicker(false)} />
+          <LocationPicker onDone={() => setShowPicker(false)} allowGps={gpsAllowed} />
         </div>
       )}
 

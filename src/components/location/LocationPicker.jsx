@@ -19,7 +19,7 @@ const field = 'w-full px-3 py-2 rounded-lg border border-border/60 bg-background
 
 // Manual Canadian location entry: province, city or postal code, with GPS as an
 // option that is only accepted when it is precise and actually in Canada.
-export default function LocationPicker({ onDone }) {
+export default function LocationPicker({ onDone, allowGps = true }) {
   const { city, province, setLocation } = useLocation_();
   const [pickProvince, setPickProvince] = useState(province || '');
   const [pickCity, setPickCity] = useState(city || '');
@@ -150,14 +150,16 @@ export default function LocationPicker({ onDone }) {
         >
           <Check className="w-3.5 h-3.5" /> Save location
         </button>
-        <button
-          onClick={useGps}
-          disabled={busy}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-border/60 px-4 py-2 text-xs font-semibold hover:bg-muted transition-colors disabled:opacity-60"
-        >
-          {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Crosshair className="w-3.5 h-3.5 text-primary" />}
-          {busy ? 'Checking…' : 'Use my GPS'}
-        </button>
+        {allowGps && (
+          <button
+            onClick={useGps}
+            disabled={busy}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-border/60 px-4 py-2 text-xs font-semibold hover:bg-muted transition-colors disabled:opacity-60"
+          >
+            {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Crosshair className="w-3.5 h-3.5 text-primary" />}
+            {busy ? 'Checking…' : 'Use my GPS'}
+          </button>
+        )}
       </div>
     </div>
   );

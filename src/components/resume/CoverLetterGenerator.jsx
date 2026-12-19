@@ -5,7 +5,7 @@ import { Loader2, Sparkles, Download, Copy, CheckCircle2, RefreshCw } from 'luci
 
 const TONES = ['Professional', 'Confident', 'Enthusiastic', 'Entry-Level'];
 
-export default function CoverLetterGenerator({ resumeData }) {
+export default function CoverLetterGenerator({ resumeData, aiAllowed = true }) {
   const [jobTitle, setJobTitle] = useState('');
   const [company, setCompany] = useState('');
   const [jobDesc, setJobDesc] = useState('');
@@ -117,7 +117,7 @@ export default function CoverLetterGenerator({ resumeData }) {
           </div>
         )}
 
-        <Button onClick={generate} disabled={loading || !jobTitle.trim()} className="w-full bg-primary hover:bg-primary/90 rounded-xl gap-2">
+        <Button onClick={generate} disabled={loading || !jobTitle.trim() || !aiAllowed} className="w-full bg-primary hover:bg-primary/90 rounded-xl gap-2">
           {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
           {loading ? 'Generating Cover Letter...' : 'Generate Cover Letter with AI'}
         </Button>
@@ -133,7 +133,7 @@ export default function CoverLetterGenerator({ resumeData }) {
                 {copied ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
                 {copied ? 'Copied!' : 'Copy'}
               </Button>
-              <Button size="sm" variant="outline" onClick={generate} disabled={loading} className="gap-1.5 text-xs rounded-xl">
+              <Button size="sm" variant="outline" onClick={generate} disabled={loading || !aiAllowed} className="gap-1.5 text-xs rounded-xl">
                 <RefreshCw className="w-3.5 h-3.5" /> Regenerate
               </Button>
               <Button size="sm" onClick={handlePrint} className="gap-1.5 text-xs rounded-xl bg-primary">

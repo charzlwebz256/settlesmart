@@ -7,6 +7,7 @@ import { NEXA_PORTRAIT } from '@/data/nexaPortrait';
 import { HeartbeatDot } from '@/components/nexa/Heartbeat';
 import { MIC_DENIED_MESSAGE, MIC_FAILED_MESSAGE, requestMicrophone } from '@/lib/micPermission';
 import { cn } from '@/lib/utils';
+import { useLanguage } from '@/lib/i18n/LanguageProvider';
 
 const STATE_TEXT = {
   idle: 'Ready when you are',
@@ -56,6 +57,8 @@ export default function NexaAvatarCall({ guest = null, className, onUseChat }) {
   const [paused, setPaused] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [youSpeaking, setYouSpeaking] = useState(false);
+  const [micNotice, setMicNotice] = useState(false);
+  const { t } = useLanguage();
 
   const quietTimerRef = useRef(null);
   const quietCountRef = useRef(0);
@@ -281,11 +284,32 @@ export default function NexaAvatarCall({ guest = null, className, onUseChat }) {
                 A face-to-face voice conversation. She listens, speaks and answers like a person.
               </p>
             </div>
-            <Button onClick={start} className="relative mt-1 gap-1.5 rounded-xl" disabled={phase === 'starting'}>
-              {phase === 'starting' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mic className="h-4 w-4" />}
-              {phase === 'ended' ? 'Start again' : 'Start talking'}
-            </Button>
-            <p className="relative text-[10px] text-white/70">Microphone access is needed. Your camera stays off.</p>
+            {micNotice ? (
+              <div className="relative mt-1 w-full max-w-[18rem] rounded-xl bg-black/65 p-3 text-left backdrop-blur">
+                <p className="text-[11px] leading-relaxed text-white/85">{t('consent.micExplain')}</p>
+                <div className="mt-2 flex gap-2">
+                  <Button size="sm" onClick={() => { setMicNotice(false); start(); }} className="gap-1.5 rounded-lg text-xs">
+                    <Mic className="h-3.5 w-3.5" /> {t('consent.micAllow')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setMicNotice(false)}
+                    className="rounded-lg border-white/40 bg-transparent text-xs text-white hover:bg-white/10 hover:text-white"
+                  >
+                    {t('consent.micCancel')}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <Button onClick={() => setMicNotice(true)} className="relative mt-1 gap-1.5 rounded-xl" disabled={phase === 'starting'}>
+                  {phase === 'starting' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mic className="h-4 w-4" />}
+                  {phase === 'ended' ? 'Start again' : 'Start talking'}
+                </Button>
+                <p className="relative text-[10px] text-white/70">Microphone access is needed. Your camera stays off.</p>
+              </>
+            )}
           </div>
         )}
 

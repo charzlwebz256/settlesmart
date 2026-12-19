@@ -10,9 +10,13 @@ export default async function (req) {
     const base44 = createClientFromRequest(req);
     const payload = await req.json().catch(() => ({}));
 
+    const appUrl = req.headers.get('X-Base44-App-Url') || 'https://mysettlesmart.com';
+
     const name = cleanText(payload.name, 80);
     const email = cleanEmail(payload.email);
     const message = String(payload.message ?? '').trim().slice(0, 4000);
+    // Never subscribed silently: only an explicit tick counts.
+    const marketingOptIn = payload.marketing_opt_in === true;
 
     if (!name || !email || !message) {
       return Response.json({ error: 'Name, email and message are required.' }, { status: 400 });
@@ -24,7 +28,7 @@ export default async function (req) {
     const result = await base44.asServiceRole.integrations.Core.SendEmail({
       to: SUPPORT_INBOX,
       subject: `Contact Form: Message from ${name}`,
-      body: `Name: ${name}\nEmail: ${email}\n\nMessage:\n${message}`,
+      body: `Name: ${name}\nEmail: ${email}\nUpdates and news: ${marketingOptIn ? 'yes, they ticked the box' : 'no'}\n\nMessage:\n${message}\n\nUnsubscribe: ${appUrl}/unsubscribe`,
       from_name: 'SettleSmart Canada',
       category: 'transactional',
     });

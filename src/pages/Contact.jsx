@@ -4,12 +4,18 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Mail, MessageSquare, Send, CheckCircle2, Loader2, MapPin, Phone } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { Link } from 'react-router-dom';
+import ConsentCheckbox from '@/components/consent/ConsentCheckbox';
+import { useLanguage } from '@/lib/i18n/LanguageProvider';
+import { CONSENT_TYPES, logConsent } from '@/lib/consent';
 
 export default function Contact() {
   const [form, setForm] = useState({ name: '', email: '', message: '' });
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState('');
+  const [updates, setUpdates] = useState(false);
+  const { t } = useLanguage();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -17,9 +23,12 @@ export default function Contact() {
     setSending(true);
     setError('');
     try {
-      const { data } = await base44.functions.invoke('sendContactMessage', form);
+      // Sending the message and joining the update list are separate choices.
+      const { data } = await base44.functions.invoke('sendContactMessage', { ...form, marketing_opt_in: updates });
       if (data?.error) throw new Error(data.error);
+      if (updates) await logConsent(CONSENT_TYPES.MARKETING_EMAIL, '/contact');
       setSent(true);
+      setUpdates(false);
       setForm({ name: '', email: '', message: '' });
     } catch {
       setError('Could not send your message. Please email support@settlesmart.ca instead.');
@@ -161,6 +170,16 @@ export default function Contact() {
                     className="w-full px-3 py-2 rounded-xl border border-border bg-background text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none resize-none"
                   />
                 </div>
+                <ConsentCheckbox
+                  id="contact-updates"
+                  checked={updates}
+                  onChange={setUpdates}
+                  label={t('consent.marketingOptIn')}
+                />
+                <p className="text-[11px] text-muted-foreground">
+                  {t('consent.marketingHint')}{' '}
+                  <Link to="/unsubscribe" className="underline underline-offset-2 hover:text-primary">Unsubscribe</Link>
+                </p>
                 {error && <p className="text-xs text-destructive">{error}</p>}
                 <Button
                   type="submit"

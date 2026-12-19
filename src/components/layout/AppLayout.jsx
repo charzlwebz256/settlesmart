@@ -15,6 +15,7 @@ import GlobalSearch from '@/components/search/GlobalSearch';
 import NavDropdown from '@/components/layout/NavDropdown';
 import { NAV_BAR, ROOT_TABS, getActiveTab, visibleGroups, EMERGENCY_LINK, navText } from '@/lib/navigationConfig';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
+import { flushQueuedConsents } from '@/lib/consent';
 
 export default function AppLayout() {
   const location = useLocation();
@@ -42,6 +43,12 @@ export default function AppLayout() {
   useEffect(() => {
     base44.entities.AppVisit.create({ path: window.location.pathname }).catch(() => {});
   }, []);
+
+  // A Google sign-up queues its terms consent before leaving the page; it is
+  // written here as soon as the person lands back signed in.
+  useEffect(() => {
+    if (isAuthenticated) flushQueuedConsents();
+  }, [isAuthenticated]);
 
   // Close the nav dropdown on an outside click or Escape
   useEffect(() => {

@@ -7,6 +7,7 @@ import { format, parseISO } from 'date-fns';
 import EventCalendarActions from '@/components/events/EventCalendarActions';
 import EventDetailDialog from '@/components/events/EventDetailDialog';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
+import ConsentCheckbox from '@/components/consent/ConsentCheckbox';
 
 const categoryConfig = {
   workshop: { color: 'bg-blue-500/10 text-blue-600', label: 'Workshop' },
@@ -24,6 +25,7 @@ export default function EventCard({ event, saved, onSave, onSetReminder }) {
   const { t } = useLanguage();
   const config = categoryConfig[event.category] || categoryConfig.community;
   const [detailOpen, setDetailOpen] = useState(false);
+  const [remind, setRemind] = useState(false);
 
   let dateDisplay = '';
   try {
@@ -66,7 +68,7 @@ export default function EventCard({ event, saved, onSave, onSetReminder }) {
               : <Bell className="w-5 h-5 text-muted-foreground" />}
           </button>
           <button
-            onClick={() => onSave(event)}
+            onClick={() => onSave(event, remind)}
             aria-label={saved ? 'Remove saved event' : 'Save event'}
             className={cn(
               "p-2 min-w-[44px] min-h-[44px] rounded-lg transition-colors flex items-center justify-center",
@@ -105,6 +107,16 @@ export default function EventCard({ event, saved, onSave, onSetReminder }) {
         <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2">{event.description}</p>
       )}
 
+      {/* A reminder is only ever sent to someone who ticks this box */}
+      {!saved && (
+        <ConsentCheckbox
+          id={`reminder-${event.id}`}
+          checked={remind}
+          onChange={setRemind}
+          label={t('consent.reminderOptIn')}
+        />
+      )}
+
       {/* Actions */}
       <div className="flex gap-2 mt-auto">
         {event.registration_url && (
@@ -117,7 +129,7 @@ export default function EventCard({ event, saved, onSave, onSetReminder }) {
         <Button
           size="sm"
           variant={saved ? 'secondary' : 'outline'}
-          onClick={() => onSave(event)}
+          onClick={() => onSave(event, remind)}
           className={cn("rounded-xl text-xs gap-1.5 h-8", event.registration_url ? "" : "flex-1")}
         >
           {saved ? <BookmarkCheck className="w-3.5 h-3.5 text-primary" /> : <Bookmark className="w-3.5 h-3.5" />}

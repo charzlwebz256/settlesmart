@@ -20,6 +20,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { PROVINCES, PROVINCE_CITIES } from '@/data/canadaLocations';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
 import LanguageSwitcher from '@/components/i18n/LanguageSwitcher';
+import PrivacyConsent from '@/components/profile/PrivacyConsent';
 
 const IMMIGRATION_STATUSES = [
   { value: 'permanent_resident', label: 'Permanent Resident' },
@@ -374,6 +375,9 @@ export default function Profile() {
             </Link>
           </div>
         </div>
+
+        {/* Privacy and consent: what was agreed, withdrawable, plus the data controls */}
+        {user && <PrivacyConsent onDeleteAccount={handleDeleteAccount} />}
 
         {/* Danger Zone */}
         {user && (

@@ -1,0 +1,79 @@
+{
+  "name": "ConsentLog",
+  "type": "object",
+  "properties": {
+    "user": {
+      "type": "string",
+      "description": "ID of the person who gave this consent"
+    },
+    "consent_type": {
+      "type": "string",
+      "enum": [
+        "account_terms",
+        "onboarding_profile",
+        "resume_processing",
+        "nexa_ai",
+        "job_tracker",
+        "marketing_email",
+        "event_reminder"
+      ],
+      "enumColors": [
+        "blue",
+        "purple",
+        "yellow",
+        "green",
+        "pink",
+        "gray",
+        "orange"
+      ],
+      "description": "What the person agreed to"
+    },
+    "policy_version": {
+      "type": "string",
+      "description": "Version of the policy the consent was given under, so a later change can ask again"
+    },
+    "granted_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the consent was given"
+    },
+    "revoked_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the consent was withdrawn, empty while it stands"
+    },
+    "source_page": {
+      "type": "string",
+      "description": "Page where the consent was given"
+    }
+  },
+  "required": [
+    "user",
+    "consent_type",
+    "policy_version",
+    "granted_at"
+  ],
+  "rls": {
+    "create": {
+      "created_by_id": "{{user.id}}"
+    },
+    "read": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": {
+      "created_by_id": "{{user.id}}"
+    },
+    "delete": {
+      "created_by_id": "{{user.id}}"
+    }
+  }
+}
