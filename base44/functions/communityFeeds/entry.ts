@@ -36,6 +36,7 @@ function safeArticles(result) {
     published_date: cleanText(article?.published_date, 20),
     time_ago: cleanText(article?.time_ago, 40),
     is_local: Boolean(article?.is_local),
+    image_url: safeUrl(article?.image_url),
   }));
 }
 

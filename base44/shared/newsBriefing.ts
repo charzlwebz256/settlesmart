@@ -15,6 +15,7 @@ export const ARTICLE_SCHEMA = {
           published_date: { type: 'string' },
           time_ago: { type: 'string' },
           is_local: { type: 'boolean' },
+          image_url: { type: 'string' },
         },
       },
     },
@@ -38,7 +39,9 @@ For EVERY article also return:
 - published_date: the original publication date in ISO format (YYYY-MM-DD).
 - source_url: the direct link to that original article on the publisher's site.
 - source: the publisher name (for example CBC News, Reuters, IRCC).
+- image_url: the direct URL of the lead image that appears on that original article page.
 Never invent a date or a link. If you cannot verify the exact publication date, set published_date to an empty string.
+If you cannot verify the article's own lead image URL, set image_url to an empty string.
 If you cannot verify the direct article URL, set source_url to an empty string. label the summary field as your own
 plain-language summary, not the publisher's text.`;
 
