@@ -288,6 +288,14 @@ export default function SmartMap({
     };
   }, [attempt]);
 
+  // If Google has not delivered a map in time, the keyless view takes over, so
+  // the rider is never left on a spinner.
+  useEffect(() => {
+    if (ready || failure) return undefined;
+    const timer = setTimeout(() => setFailure((current) => current || 'load-failed'), 10000);
+    return () => clearTimeout(timer);
+  }, [ready, failure]);
+
   const retry = () => {
     if (containerRef.current) containerRef.current.innerHTML = '';
     overlays.current = { user: null, accuracy: null, route: null, routeLines: [], routeStops: [], points: [] };
