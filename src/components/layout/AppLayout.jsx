@@ -11,7 +11,6 @@ import MobileBottomNav from '@/components/layout/MobileBottomNav';
 import SiteFooter from '@/components/layout/SiteFooter';
 import { useLocation_ } from '@/lib/LocationContext';
 
-import LanguageTranslator from '@/components/layout/LanguageTranslator';
 import GlobalSearch from '@/components/search/GlobalSearch';
 import NavDropdown from '@/components/layout/NavDropdown';
 import { NAV_BAR, ROOT_TABS, getActiveTab, visibleGroups, EMERGENCY_LINK, navText } from '@/lib/navigationConfig';
@@ -211,7 +210,6 @@ export default function AppLayout() {
             >
               {isDark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
             </button>
-            <LanguageTranslator />
             <button
               className="p-2 rounded-lg hover:bg-muted min-w-[44px] min-h-[44px] flex items-center justify-center"
               onClick={() => setMenuOpen(!menuOpen)}
