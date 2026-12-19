@@ -32,6 +32,8 @@ const NO_SHAPE = [];
 const BUS_ICON_SIZE = 36;
 // A report that barely moved is a parked bus, not travel worth animating.
 const BUS_MIN_MOVE_M = 6;
+// A gap this large is a missed update, so the marker snaps to the report.
+const BUS_SNAP_M = 600;
 const BUS_ANIM_MIN_MS = 5000;
 const BUS_ANIM_MAX_MS = 32000;
 // Markers are redrawn at 30 frames a second, which is smooth and light.
@@ -452,6 +454,19 @@ export default function SmartMap({
     if (straight < BUS_MIN_MOVE_M) {
       entry.path = null;
       marker.setPosition(target);
+      return;
+    }
+
+    // A long jump between two reports, or a report that is already old, is a
+    // position, not a journey: the marker is put where the bus was seen instead
+    // of being animated across the map.
+    if (straight > BUS_SNAP_M || isDim(vehicle)) {
+      entry.path = null;
+      marker.setPosition(target);
+      if (Number.isFinite(vehicle?.bearing)) {
+        entry.rotation = (Math.round(vehicle.bearing / 10) * 10) % 360;
+        drawBus(marker, entry);
+      }
       return;
     }
 

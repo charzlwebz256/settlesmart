@@ -1,6 +1,5 @@
 import { Bus, Clock, Footprints, Flag, MapPin, Timer } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { clockLabel, edmontonNow } from '@/lib/edmontonTime';
 import { reportedAgo } from '@/lib/etsLive';
 import { liveForLeg, rideState } from '@/lib/journeyLive';
 
@@ -45,11 +44,15 @@ export default function JourneyOverview({ option, vehicles, feedAt }) {
   const alight = stops[stops.length - 1];
   const hops = Number.isFinite(ride.stop_count) ? ride.stop_count : Math.max(1, stops.length - 1);
 
-  // The estimate is Edmonton wall-clock, like the timetable it sits beside.
-  const estimated = state.live
-    ? state.remainingMinutes > 0
-      ? clockLabel(edmontonNow().seconds + state.remainingMinutes * 60)
-      : 'Arriving'
+  // The arrival the live position supports: the timetable's own time at the
+  // alighting stop, shifted by the delay the bus is actually running.
+  const delay = state.live ? state.delayMinutes : null;
+  const delayText = Number.isFinite(delay)
+    ? Math.abs(delay) < 1
+      ? 'On time'
+      : delay > 0
+        ? `${delay} min late`
+        : `${-delay} min early`
     : null;
 
   return (
@@ -84,17 +87,17 @@ export default function JourneyOverview({ option, vehicles, feedAt }) {
         icon={Clock}
         label="Scheduled"
         value={`${board.depart_at} → ${ride.arrive_at}`}
-        detail="City timetable"
+        detail={delayText || 'City timetable'}
       />
 
       <Fact
         icon={Timer}
         label="Estimated arrival"
-        value={estimated || '—'}
+        value={state.live ? state.etaLabel || `${state.remainingMinutes} min` : '—'}
         detail={
           state.live
             ? `at ${alight?.name || 'your stop'}`
-            : 'No live bus reporting yet'
+            : 'This trip has not reported yet'
         }
         accent={state.live ? 'text-primary' : undefined}
       />

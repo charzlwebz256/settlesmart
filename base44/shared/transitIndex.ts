@@ -623,6 +623,64 @@ function normalizeColor(value) {
 }
 
 // What a vehicle actually is: its route, where it is headed and which way.
+function metresApart(aLat, aLng, bLat, bLng) {
+  const dLat = ((bLat - aLat) * Math.PI) / 180;
+  const dLng = (((bLng - aLng) * Math.PI) / 180) * Math.cos((aLat * Math.PI) / 180);
+  return Math.sqrt(dLat * dLat + dLng * dLng) * 6371000;
+}
+
+function bearingOf(aLat, aLng, bLat, bLng) {
+  const rad = Math.PI / 180;
+  const y = Math.sin((bLng - aLng) * rad) * Math.cos(bLat * rad);
+  const x =
+    Math.cos(aLat * rad) * Math.sin(bLat * rad) -
+    Math.sin(aLat * rad) * Math.cos(bLat * rad) * Math.cos((bLng - aLng) * rad);
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+
+// A vehicle whose trip is not in the schedule build is still placed honestly: the
+// route's stop sequence it actually sits on, and the way it is facing, decide its
+// direction. When the point does not lie on the route, nothing is claimed.
+const DIRECTION_MAX_M = 220;
+export function resolveDirection(index, vehicle) {
+  const routeId = vehicle?.route_id;
+  if (!routeId || !Number.isFinite(vehicle?.latitude) || !Number.isFinite(vehicle?.longitude)) return null;
+  const bearing = Number.isFinite(vehicle?.bearing) ? vehicle.bearing : null;
+
+  let best = null;
+  for (const dir of ['0', '1']) {
+    const key = `${routeId}|${dir}`;
+    const sequence = index?.routeStops?.[key];
+    if (!Array.isArray(sequence) || sequence.length < 2) continue;
+
+    let nearest = { off: Infinity, at: -1 };
+    sequence.forEach((stopId, at) => {
+      const stop = index?.stops?.[stopId];
+      if (!stop) return;
+      const off = metresApart(stop[1], stop[2], vehicle.latitude, vehicle.longitude);
+      if (off < nearest.off) nearest = { off, at };
+    });
+    if (nearest.at < 0) continue;
+
+    // How far off the vehicle's own bearing is from the way this pattern runs.
+    let turn = 0;
+    if (bearing !== null) {
+      const a = index?.stops?.[sequence[Math.max(0, Math.min(nearest.at, sequence.length - 2))]];
+      const b = index?.stops?.[sequence[Math.max(1, Math.min(nearest.at + 1, sequence.length - 1))]];
+      if (a && b) {
+        const along = bearingOf(a[1], a[2], b[1], b[2]);
+        turn = Math.abs(((along - bearing + 540) % 360) - 180);
+      }
+    }
+
+    const score = nearest.off + turn * 8;
+    if (!best || score < best.score) best = { dir, off: nearest.off, turn, score, key };
+  }
+
+  if (!best || best.off > DIRECTION_MAX_M) return null;
+  return { direction: best.dir, pattern: best.key, metres: Math.round(best.off), turn: Math.round(best.turn) };
+}
+
 export function describeVehicle(index, tripCodes, vehicle) {
   const routeId = vehicle?.route_id || null;
   const route = routeId ? index?.routes?.[routeId] : null;
@@ -630,9 +688,19 @@ export function describeVehicle(index, tripCodes, vehicle) {
 
   let headsign = null;
   let direction = null;
+  let matched = null;
   if (Number.isFinite(code)) {
+    // The trip the schedule says this vehicle is running is the authority.
     direction = code % 2 === 1 ? '1' : '0';
     headsign = index?.heads?.[Math.floor(code / 2)] || null;
+    matched = 'trip';
+  } else if (routeId) {
+    const resolved = resolveDirection(index, vehicle);
+    if (resolved) {
+      direction = resolved.direction;
+      headsign = index?.patternHeads?.[resolved.pattern] || null;
+      matched = 'geometry';
+    }
   }
 
   return {
@@ -641,6 +709,8 @@ export function describeVehicle(index, tripCodes, vehicle) {
     route_color: normalizeColor(route?.[2]),
     headsign: cleanHeadsign(headsign, route?.[0]),
     direction,
+    pattern: routeId && direction !== null ? `${routeId}|${direction}` : null,
+    match: matched,
   };
 }
 

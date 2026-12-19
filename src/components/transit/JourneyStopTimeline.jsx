@@ -16,14 +16,43 @@ export default function JourneyStopTimeline({ leg, vehicle, onSelectStop }) {
   const last = stops.length - 1;
   const color = leg?.route_color || '#0f766e';
 
+  // The delay is read from where the bus is against the timetable, so it only
+  // appears once a live position can support it.
+  const delay = state.live ? state.delayMinutes : null;
+  const delayLabel = Number.isFinite(delay)
+    ? Math.abs(delay) < 1
+      ? 'on time'
+      : delay > 0
+        ? `${delay} min late`
+        : `${-delay} min early`
+    : null;
+
   return (
     <div>
       <p className="mb-1 flex items-center justify-between gap-2 text-[10px] font-semibold">
         <span className="text-muted-foreground">
           {state.live ? `${state.remainingStops} stops to go` : `${last} stops`}
         </span>
-        <span className={state.live ? 'text-primary' : 'text-muted-foreground'}>
-          {state.live ? `${state.remainingMinutes} min on the bus` : 'Scheduled'}
+        <span className="flex items-center gap-1">
+          {delayLabel && (
+            <span
+              className={cn(
+                'rounded px-1 py-0.5 text-[9px] font-bold',
+                Number.isFinite(delay) && delay >= 1
+                  ? 'bg-destructive/10 text-destructive'
+                  : 'bg-primary/10 text-primary'
+              )}
+            >
+              {delayLabel}
+            </span>
+          )}
+          <span className={state.live ? 'text-primary' : 'text-muted-foreground'}>
+            {state.live
+              ? state.etaLabel
+                ? `arrive ${state.etaLabel}`
+                : `${state.remainingMinutes} min`
+              : 'Scheduled'}
+          </span>
         </span>
       </p>
 

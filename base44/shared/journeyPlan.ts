@@ -75,11 +75,19 @@ function routeOf(index, key) {
   };
 }
 
-function rideStops(index, key, from, to) {
+function rideStops(index, key, from, to, departAt) {
   const sequence = index?.routeStops?.[key] || [];
+  const times = index?.durations?.[key];
+  const start = Array.isArray(times) ? times[from] : null;
   const list = [];
   for (let i = from; i <= to && i < sequence.length; i += 1) {
-    list.push(stopPoint(index, sequence[i]));
+    const point = stopPoint(index, sequence[i]);
+    // The timetable's own time at this stop. A live position measured against it
+    // is a real delay, not an average.
+    if (Number.isFinite(departAt) && Number.isFinite(start) && Number.isFinite(times[i])) {
+      point.sec = Math.round(departAt + (times[i] - start));
+    }
+    list.push(point);
   }
   return list;
 }
@@ -244,7 +252,7 @@ function buildDirect(index, tripIds, best, from, to, now, waitBase) {
       kind: 'ride',
       minutes: Math.max(1, Math.round(rideS / 60)),
       stop_count: best.j - best.i,
-      stops: rideStops(index, best.key, best.i, best.j),
+      stops: rideStops(index, best.key, best.i, best.j, best.dep.at),
       pattern: best.key,
       trip_id: tripId,
       arrive_at: clockLabel(best.dep.at + rideS),
@@ -291,7 +299,7 @@ function buildTransfer(index, tripIds, found, from, to, now, waitBase) {
       kind: 'ride',
       minutes: Math.max(1, Math.round(rideA / 60)),
       stop_count: found.a.k - found.a.i,
-      stops: rideStops(index, found.a.key, found.a.i, found.a.k),
+      stops: rideStops(index, found.a.key, found.a.i, found.a.k, found.a.dep.at),
       pattern: found.a.key,
       trip_id: tripA,
       arrive_at: clockLabel(found.a.dep.at + rideA),
@@ -304,7 +312,7 @@ function buildTransfer(index, tripIds, found, from, to, now, waitBase) {
       kind: 'ride',
       minutes: Math.max(1, Math.round(rideB / 60)),
       stop_count: found.b.jB - found.b.kB,
-      stops: rideStops(index, found.b.key, found.b.kB, found.b.jB),
+      stops: rideStops(index, found.b.key, found.b.kB, found.b.jB, found.b.dep.at),
       pattern: found.b.key,
       trip_id: tripB,
       arrive_at: clockLabel(found.b.dep.at + rideB),
