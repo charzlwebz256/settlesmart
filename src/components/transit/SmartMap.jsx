@@ -120,6 +120,8 @@ export default function SmartMap({
   nearbyStops = [],
   busStations = [],
   liveVehicles = [],
+  focusVehicle = null,
+  vehicleFollow = false,
   indexStops = NO_STOPS,
   routeShape = NO_SHAPE,
   showStops,
@@ -381,8 +383,13 @@ export default function SmartMap({
     const maps = mapsRef.current;
     const map = mapRef.current;
     const seen = new Set();
+    // The bus on the journey being followed is always drawn, even when it sits
+    // outside the radius the rest of the layer is limited to.
+    const list = focusVehicle
+      ? [focusVehicle, ...(liveVehicles || []).filter((vehicle) => busKey(vehicle) !== busKey(focusVehicle))]
+      : liveVehicles || [];
 
-    (liveVehicles || []).forEach((vehicle) => {
+    list.forEach((vehicle) => {
       if (!Number.isFinite(vehicle?.latitude) || !Number.isFinite(vehicle?.longitude)) return;
       const key = busKey(vehicle);
       seen.add(key);
@@ -414,7 +421,7 @@ export default function SmartMap({
       marker.setMap(null);
       busMarkers.current.delete(key);
     });
-  }, [ready, liveVehicles]);
+  }, [ready, liveVehicles, focusVehicle]);
 
   // Every stop in the network, drawn from the schedule index. One data layer
   // holds thousands of points without thousands of overlays.
@@ -563,10 +570,23 @@ export default function SmartMap({
   }, [navigating]);
 
   // Follow me: the map keeps the rider in view as they move along the journey.
+  // While a journey is being followed, the bus is what the view holds on to.
   useEffect(() => {
-    if (!ready || !follow || !userPosition || !mapRef.current) return;
+    if (!ready || !follow || vehicleFollow || !userPosition || !mapRef.current) return;
     mapRef.current.panTo(userPosition);
-  }, [ready, follow, userPosition?.lat, userPosition?.lng]);
+  }, [ready, follow, vehicleFollow, userPosition?.lat, userPosition?.lng]);
+
+  // Follow mode on a journey: the map stays locked to the bus as it reports.
+  useEffect(() => {
+    if (!ready || !mapRef.current || !vehicleFollow) return;
+    mapRef.current.setZoom(16);
+  }, [ready, vehicleFollow]);
+
+  useEffect(() => {
+    if (!ready || !mapRef.current || !vehicleFollow || !focusVehicle) return;
+    if (!Number.isFinite(focusVehicle.latitude) || !Number.isFinite(focusVehicle.longitude)) return;
+    mapRef.current.panTo({ lat: focusVehicle.latitude, lng: focusVehicle.longitude });
+  }, [ready, vehicleFollow, focusVehicle?.latitude, focusVehicle?.longitude]);
 
   // Recentring falls back to the saved start point when there is no live fix.
   const recentre = () => {

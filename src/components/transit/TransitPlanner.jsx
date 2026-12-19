@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { base44 } from '@/api/base44Client';
-import { Bike, Bus, Footprints, Fuel, Loader2 } from 'lucide-react';
+import { Bike, Bus, Footprints, Fuel } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import SmartMap from '@/components/transit/SmartMap';
 import MapPinCard from '@/components/transit/MapPinCard';
@@ -27,7 +27,9 @@ import useEtsLiveTransit from '@/hooks/useEtsLiveTransit';
 import { useEtsRouteShape, useEtsStops } from '@/hooks/useEtsIndex';
 import { busKey } from '@/lib/etsLive';
 import JourneySearch from '@/components/transit/JourneySearch';
-import JourneyTimeline from '@/components/transit/JourneyTimeline';
+import JourneyDetailHeader from '@/components/transit/JourneyDetailHeader';
+import JourneyDetailBody from '@/components/transit/JourneyDetailBody';
+import JourneyFollowHeader from '@/components/transit/JourneyFollowHeader';
 import JourneyBottomBar from '@/components/transit/JourneyBottomBar';
 import StartPointSheet from '@/components/transit/StartPointSheet';
 import JourneyTimeSheet from '@/components/transit/JourneyTimeSheet';
@@ -38,6 +40,8 @@ import { saveJourney } from '@/lib/startPoint';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
 import { edmontonNow } from '@/lib/edmontonTime';
 import { timeChoiceLabel } from '@/lib/journeyTime';
+import { buildJourneyMapLegs } from '@/lib/journeyMap';
+import { findLiveVehicle, minutesToStop, nearestStopIndex } from '@/lib/journeyLive';
 
 const MODES = [
   { id: 'driving', label: 'Car', icon: Fuel },
@@ -129,6 +133,11 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   const [journeyIndex, setJourneyIndex] = useState(0);
   const [journeyStarted, setJourneyStarted] = useState(false);
   const [journeySaved, setJourneySaved] = useState(false);
+  // The detail view replaces the planner until it is closed, and Start switches
+  // the map into follow mode on the bus itself.
+  const [journeyOpen, setJourneyOpen] = useState(false);
+  const [followStops, setFollowStops] = useState(true);
+  const legRefs = useRef([]);
 
   // When the journey runs: leave now, leave at a time, arrive by one, or the
   // last departures of the evening. All of it in Edmonton's clock.
@@ -502,6 +511,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
         error: options.length ? null : 'No journey found just now. Try a nearby stop or another destination.',
       });
       setJourneyIndex(0);
+      setJourneyOpen(options.length > 0);
     } catch (_error) {
       setJourney({ options: [], loading: false, error: 'The schedule could not be reached. Try again.' });
     }
@@ -556,6 +566,49 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
       saved_at: new Date().toISOString(),
     });
     setJourneySaved(true);
+  };
+
+  // The journey on screen, and the bus running it: the first ride leg that is
+  // reporting, so follow mode always locks onto something real.
+  const journeyOption = journey.options[journeyIndex] || null;
+  const journeyBus = useMemo(() => {
+    if (!journeyOption) return null;
+    const rides = journeyOption.legs
+      .map((leg, index) => ({ leg, index }))
+      .filter((entry) => entry.leg.kind === 'ride');
+    const withLive = rides.find((entry) => findLiveVehicle(entry.leg, live.vehicles, live.fetchedAt));
+    const picked = withLive || rides[0] || null;
+    if (!picked) return null;
+    const vehicle = findLiveVehicle(picked.leg, live.vehicles, live.fetchedAt);
+    const reached = vehicle ? nearestStopIndex(picked.leg.stops, vehicle) : -1;
+    return {
+      ...picked,
+      vehicle,
+      reached,
+      next: reached >= 0 ? picked.leg.stops[reached + 1] || null : null,
+    };
+  }, [journeyOption, live.vehicles, live.fetchedAt]);
+
+  // Only the schedule's own stop positions are drawn, never a road the city
+  // does not describe.
+  const journeyMapLegs = useMemo(
+    () => (journeyOpen ? buildJourneyMapLegs(journeyOption, effectiveStart, endCoords) : []),
+    [journeyOpen, journeyOption, effectiveStart?.lat, effectiveStart?.lng, endCoords?.join(',')]
+  );
+
+  const closeJourney = () => {
+    setJourneyOpen(false);
+    setJourneyStarted(false);
+    setJourney({ options: [], loading: false, error: null });
+  };
+
+  const scrollToLeg = (index) => {
+    legRefs.current[index]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  const startFollowing = () => {
+    setJourneyStarted(true);
+    setFollowStops(true);
   };
 
   const pinDistance = useMemo(() => {
@@ -674,6 +727,14 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
       )}
 
       <div className="space-y-2 px-3 pt-2">
+        {journeyOpen && journeyOption ? (
+          <JourneyDetailHeader
+            option={journeyOption}
+            loading={journey.loading}
+            onClose={closeJourney}
+            onChipClick={scrollToLeg}
+          />
+        ) : (
         <JourneySearch
           start={effectiveStart}
           startNote={
@@ -702,72 +763,10 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
               : 'Journey planning uses the Edmonton schedule. Choose Edmonton above to plan a trip.'
           }
         />
+        )}
 
-        {(journey.loading || journey.error || journey.options.length > 0) && (
-          <section className="rounded-2xl border border-border/60 bg-card p-3">
-            {journey.loading && (
-              <p className="flex items-center gap-2 text-[11px] font-semibold text-muted-foreground">
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-                Planning your journey…
-              </p>
-            )}
-            {!journey.loading && journey.error && (
-              <p className="text-[11px] leading-snug text-muted-foreground">{journey.error}</p>
-            )}
-            {!journey.loading && journey.options[journeyIndex] && (
-              <>
-                <div className="mb-2 flex items-baseline justify-between gap-2">
-                  <p className="font-heading text-sm font-bold text-foreground">
-                    {journey.options[journeyIndex].total_minutes} min
-                    <span className="ml-1.5 text-[11px] font-semibold text-muted-foreground">
-                      arrive {journey.options[journeyIndex].arrive_at}
-                    </span>
-                  </p>
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                    {journey.options[journeyIndex].kind === 'walk'
-                      ? 'Walk'
-                      : journey.options[journeyIndex].kind === 'transfer'
-                        ? '1 transfer'
-                        : 'Direct'}
-                  </p>
-                </div>
-                <JourneyTimeline
-                  option={journey.options[journeyIndex]}
-                  vehicles={live.vehicles}
-                  feedAt={live.fetchedAt}
-                />
-                {journey.options.length > 1 && (
-                  <div className="mt-3 space-y-1 border-t border-border/50 pt-2">
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Also at</p>
-                    {journey.options.map((option, index) =>
-                      index === journeyIndex ? null : (
-                        <button
-                          key={option.sig}
-                          type="button"
-                          onClick={() => {
-                            setJourneyIndex(index);
-                            setJourneyStarted(false);
-                            setJourneySaved(false);
-                          }}
-                          className="flex w-full items-center justify-between gap-2 rounded-lg px-1 py-1 text-left text-[11px] transition-colors hover:bg-muted"
-                        >
-                          <span className="truncate text-muted-foreground">
-                            {option.legs
-                              .filter((leg) => leg.kind === 'board')
-                              .map((leg) => leg.route_short)
-                              .join(' → ') || 'Walk'}
-                          </span>
-                          <span className="flex-shrink-0 font-semibold text-foreground">
-                            {option.arrive_at} · {option.total_minutes} min
-                          </span>
-                        </button>
-                      )
-                    )}
-                  </div>
-                )}
-              </>
-            )}
-          </section>
+        {!journeyOpen && journey.error && (
+          <p className="px-1 text-[11px] leading-snug text-muted-foreground">{journey.error}</p>
         )}
       </div>
 
@@ -803,7 +802,9 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
           startCoords={startCoords}
           endCoords={endCoords}
           routePath={routePath}
-          routeLegs={routeLegs}
+          routeLegs={journeyMapLegs.length ? journeyMapLegs : routeLegs}
+          focusVehicle={journeyOpen ? journeyBus?.vehicle || null : null}
+          vehicleFollow={journeyStarted && followStops}
           nearbyStops={mapStops}
           busStations={activeRoute?.nearby_bus_stations || []}
           showStops={stopsVisible}
@@ -850,7 +851,17 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
           />
         )}
         {selectedBus && <LiveBusCard bus={selectedBus} onClose={() => setSelectedBusKey(null)} />}
-        <TransitAppPromo />
+        {journeyStarted && (
+          <JourneyFollowHeader
+            nextStopName={journeyBus?.next?.name || null}
+            minutes={minutesToStop(journeyBus?.next, journeyBus?.vehicle)}
+            following={followStops}
+            onToggleFollow={() => setFollowStops((value) => !value)}
+            onClose={() => setJourneyStarted(false)}
+          />
+        )}
+        {/* While a bus is being followed, the follow header owns the top corner. */}
+        {!journeyStarted && <TransitAppPromo />}
         <JourneyProgress
           navigating={navigating}
           arrived={arrived}
@@ -889,6 +900,24 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
         className="order-2 w-full border-t border-border/50 bg-card md:order-1 md:h-full md:w-1/4 md:overflow-y-auto md:border-r md:border-t-0"
       >
         <div className="space-y-4 p-4">
+          {journeyOpen && journeyOption ? (
+            <JourneyDetailBody
+              option={journeyOption}
+              vehicles={live.vehicles}
+              feedAt={live.fetchedAt}
+              following={journeyStarted && followStops}
+              startPoint={effectiveStart}
+              endPoint={endCoords}
+              legRefs={legRefs}
+              alternatives={journey.options}
+              onPickAlternative={(index) => {
+                setJourneyIndex(index);
+                setJourneyStarted(false);
+                setJourneySaved(false);
+              }}
+            />
+          ) : (
+          <>
           <TransitControlPanel
             startInput={startInput}
             startSuggestions={startSuggestions}
@@ -964,16 +993,18 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
               idleText=""
             />
           )}
+          </>
+          )}
         </div>
       </aside>
     </div>
 
-      {journey.options[journeyIndex] && (
+      {journeyOpen && journeyOption && (
         <JourneyBottomBar
-          option={journey.options[journeyIndex]}
+          option={journeyOption}
           started={journeyStarted}
           saved={journeySaved}
-          onStart={() => setJourneyStarted(true)}
+          onStart={startFollowing}
           onSave={saveCurrentJourney}
         />
       )}

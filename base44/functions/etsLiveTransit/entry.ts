@@ -16,7 +16,7 @@ import {
   shapeFor,
   stopsList,
 } from '../../shared/transitIndex.ts';
-import { planJourney, searchStops } from '../../shared/journeyPlan.ts';
+import { nextDeparturesAt, planJourney, searchStops } from '../../shared/journeyPlan.ts';
 
 const VEHICLES_URL = 'https://gtfs.edmonton.ca/TMGTFSRealTimeWebService/Vehicle/VehiclePositions.pb';
 const ALERTS_URL = 'https://gtfs.edmonton.ca/TMGTFSRealTimeWebService/Alert/Alerts.pb';
@@ -27,6 +27,20 @@ const CACHE_MS = 20 * 1000;
 const LAST_GOOD_MS = 2 * 60 * 1000;
 // A position older than this is not where the bus is any more, so it is dropped.
 const MAX_AGE_S = 90;
+
+// GTFS-Realtime occupancy, as the city reports it. Most ETS vehicles send no
+// value at all, and 7 means "no data available", so both are reported as null
+// rather than being turned into a crowding claim.
+const OCCUPANCY = {
+  0: 'empty',
+  1: 'many_seats',
+  2: 'few_seats',
+  3: 'standing',
+  4: 'crushed',
+  5: 'full',
+  6: 'not_accepting',
+  8: 'not_boardable',
+};
 
 // The feed host rejects a plain fetch with 403, so the request looks like a browser.
 const USER_AGENT =
@@ -91,6 +105,7 @@ function readVehicles(feed, loaded) {
     const age = stamp ? Math.max(0, Math.round(nowSeconds - stamp)) : null;
     if (age !== null && age > MAX_AGE_S) continue;
 
+    const occupancy = num(entity.vehicle?.occupancy_status);
     const label = entity.vehicle?.vehicle?.label || entity.vehicle?.vehicle?.id || null;
     const key = String(label || entity.vehicle?.trip?.tripId || `${latitude},${longitude}`);
     const previous = byVehicle.get(key);
@@ -106,6 +121,7 @@ function readVehicles(feed, loaded) {
         longitude,
         bearing: num(position?.bearing),
         speed: num(position?.speed),
+        occupancy_status: occupancy !== null ? OCCUPANCY[occupancy] || null : null,
         timestamp: stamp,
         age_seconds: age,
       },
@@ -230,17 +246,35 @@ export default async function (req) {
 
     // The stops, a route shape, a stop search and a planned journey all come from
     // the daily schedule index, fetched only when the rider asks for them.
-    if (action === 'stops' || action === 'route' || action === 'search_stops' || action === 'journey') {
+    if (
+      action === 'stops' ||
+      action === 'route' ||
+      action === 'search_stops' ||
+      action === 'journey' ||
+      action === 'next_departures'
+    ) {
       const loaded = await loadIndex(base44);
       if (!loaded?.index) {
         if (action === 'journey') return Response.json({ ready: false, options: [] });
         if (action === 'search_stops') return Response.json({ stops: [] });
+        if (action === 'next_departures') return Response.json({ departures: [] });
         return Response.json(action === 'stops' ? { stops: [] } : { shape: [] });
       }
       if (action === 'stops') return Response.json({ stops: stopsList(loaded.index) });
 
       if (action === 'search_stops') {
         return Response.json({ stops: searchStops(loaded.index, body?.q, 8) });
+      }
+
+      // What leaves this stop next on the same route direction: the "Also at"
+      // line under a boarding stop, straight from the published schedule.
+      if (action === 'next_departures') {
+        const pattern = String(body?.pattern || '');
+        const stopId = String(body?.stop_id || '');
+        if (!pattern || !stopId) return Response.json({ error: 'pattern and stop_id are required' }, { status: 400 });
+        return Response.json({
+          departures: nextDeparturesAt(loaded.index, loaded.tripIds, pattern, stopId, body?.after, 3),
+        });
       }
 
       if (action === 'journey') {

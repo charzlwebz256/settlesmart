@@ -2,6 +2,7 @@ import { EXTRA } from '@/lib/i18n/dictionaryExtra';
 import { TRANSIT_EXTRA } from '@/lib/i18n/dictionaryTransit';
 import { TIME_EXTRA } from '@/lib/i18n/dictionaryTime';
 import { NEARBY_EXTRA } from '@/lib/i18n/dictionaryNearby';
+import { JOURNEY_EXTRA } from '@/lib/i18n/dictionaryJourney';
 
 // Every translated string lives here, never inside a page. English is the
 // source of truth: a key missing from another language falls back to English,
@@ -1494,6 +1495,7 @@ export function translate(lang, key, vars) {
   if (value === undefined) value = TRANSIT_EXTRA[lang]?.[key];
   if (value === undefined) value = TIME_EXTRA[lang]?.[key];
   if (value === undefined) value = NEARBY_EXTRA[lang]?.[key];
+  if (value === undefined) value = JOURNEY_EXTRA[lang]?.[key];
   if (value === undefined) value = DICTIONARIES.en[key];
   if (value === undefined) return key;
   if (vars) {

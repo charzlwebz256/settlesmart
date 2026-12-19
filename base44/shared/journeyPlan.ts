@@ -63,6 +63,13 @@ function stopPoint(index, stopId) {
   return { id: stopId, name: stop[0], lat: stop[1], lng: stop[2] };
 }
 
+// GTFS says 1 for accessible and 2 for not, and nothing at all when the agency
+// has no information. Only those two values are ever shown to a rider.
+function wheelchairOf(index, key) {
+  const value = index?.patternWheelchair?.[key];
+  return value === 1 || value === 2 ? value : null;
+}
+
 function routeOf(index, key) {
   const routeId = key.slice(0, key.lastIndexOf('|'));
   const route = index?.routes?.[routeId] || null;
@@ -72,6 +79,7 @@ function routeOf(index, key) {
     route_short: route?.[0] || routeId,
     route_long: route?.[1] || null,
     route_color: /^[0-9a-f]{6}$/i.test(color) ? `#${color}` : null,
+    wheelchair_accessible: wheelchairOf(index, key),
   };
 }
 
@@ -247,6 +255,7 @@ function buildDirect(index, tripIds, best, from, to, now, waitBase) {
       stops: rideStops(index, best.key, best.i, best.j),
       pattern: best.key,
       trip_id: tripId,
+      wheelchair_accessible: wheelchairOf(index, best.key),
       arrive_at: clockLabel(best.dep.at + rideS),
     },
   ];
@@ -294,6 +303,7 @@ function buildTransfer(index, tripIds, found, from, to, now, waitBase) {
       stops: rideStops(index, found.a.key, found.a.i, found.a.k),
       pattern: found.a.key,
       trip_id: tripA,
+      wheelchair_accessible: wheelchairOf(index, found.a.key),
       arrive_at: clockLabel(found.a.dep.at + rideA),
     },
     {
@@ -307,6 +317,7 @@ function buildTransfer(index, tripIds, found, from, to, now, waitBase) {
       stops: rideStops(index, found.b.key, found.b.kB, found.b.jB),
       pattern: found.b.key,
       trip_id: tripB,
+      wheelchair_accessible: wheelchairOf(index, found.b.key),
       arrive_at: clockLabel(found.b.dep.at + rideB),
     },
   ];
@@ -517,4 +528,40 @@ export function planJourney(index, tripIds, request) {
   });
 
   return { options: options.slice(0, MAX_OPTIONS), now: clockLabel(now), mode };
+}
+
+// The next few departures of one route direction from one stop, after a given
+// clock time, taken from the same schedule the journey was planned from. These
+// are the city's scheduled times, never a prediction.
+export function nextDeparturesAt(index, tripIds, pattern, stopId, after, limit = 3) {
+  const sequence = index?.routeStops?.[pattern];
+  const deps = index?.departures?.[pattern];
+  const times = index?.durations?.[pattern];
+  if (!Array.isArray(sequence) || !Array.isArray(deps) || !Array.isArray(times)) return [];
+  const stopIndex = sequence.indexOf(stopId);
+  if (stopIndex < 0) return [];
+  const offset = times[stopIndex];
+  if (!Number.isFinite(offset)) return [];
+
+  const start = Number(after);
+  if (!Number.isFinite(start)) return [];
+
+  const out = [];
+  for (let i = 0; i < deps.length && out.length < limit; i += 2) {
+    const first = deps[i];
+    if (!Number.isFinite(first)) continue;
+    // Times keep counting past midnight in the schedule, so a departure that has
+    // already gone today is simply skipped, and the sorted list ends the search.
+    const at = first + offset;
+    if (at <= start) continue;
+    if (at > start + HORIZON_S) break;
+    // Several trips can leave at the same minute: the rider only needs the time.
+    if (out.length && out[out.length - 1].at === at) continue;
+    out.push({
+      at,
+      depart_at: clockLabel(at),
+      trip_id: tripIds?.[deps[i + 1]] || null,
+    });
+  }
+  return out;
 }
