@@ -67,6 +67,56 @@ export function topicImage(category) {
   return TOPIC_IMAGES[category] || TOPIC_IMAGES.breaking;
 }
 
+// The story's own topic first, then the topic being read.
+export function fallbackImage(article, category) {
+  return TOPIC_IMAGES[article?.category] || TOPIC_IMAGES[category] || TOPIC_IMAGES.breaking;
+}
+
 export function imageForArticle(article, category) {
-  return isSafeUrl(article?.image_url) ? article.image_url : topicImage(article?.category || category);
+  return isSafeUrl(article?.image_url) ? article.image_url : fallbackImage(article, category);
+}
+
+// Recognised publishers and the domains their stories live on.
+const PUBLISHER_DOMAINS = {
+  bbc: ['bbc.com', 'bbc.co.uk'],
+  'bbc news': ['bbc.com', 'bbc.co.uk'],
+  cnn: ['cnn.com'],
+  'al jazeera': ['aljazeera.com'],
+  reuters: ['reuters.com'],
+  cbc: ['cbc.ca'],
+  'cbc news': ['cbc.ca'],
+  ctv: ['ctvnews.ca'],
+  'ctv news': ['ctvnews.ca'],
+  'ap news': ['apnews.com'],
+  ap: ['apnews.com'],
+  'the guardian': ['theguardian.com'],
+  'globe and mail': ['theglobeandmail.com'],
+  ircc: ['canada.ca', 'cic.gc.ca'],
+  'cic news': ['cicnews.com'],
+  'national post': ['nationalpost.com'],
+  'toronto star': ['thestar.com'],
+  'global news': ['globalnews.ca'],
+  'bnn bloomberg': ['bnnbloomberg.ca'],
+  bloomberg: ['bloomberg.com'],
+  'statistics canada': ['statcan.gc.ca'],
+  'health canada': ['canada.ca'],
+  'financial post': ['financialpost.com'],
+  who: ['who.int'],
+};
+
+// Verified means a recognised publisher AND a link on that publisher's domain.
+export function isVerifiedSource(article) {
+  if (!isSafeUrl(article?.url)) return false;
+  const source = (article?.source || '').toLowerCase().trim();
+  if (!source) return false;
+  const match = PUBLISHER_DOMAINS[source] ||
+    Object.entries(PUBLISHER_DOMAINS).find(([name]) => source.includes(name))?.[1];
+  if (!match) return false;
+  let host = '';
+  try {
+    host = new URL(article.url).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  return match.some((domain) => host === domain || host.endsWith(`.${domain}`));
 }

@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { CalendarDays, ExternalLink, MapPin, Radio } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import VerifiedSourceBadge from '@/components/news/VerifiedSourceBadge';
 import {
+  fallbackImage,
   formatPublishedDate,
   getSourceStyle,
   imageForArticle,
   isRecent,
   isSafeUrl,
-  topicImage,
+  isVerifiedSource,
 } from '@/lib/newsMeta';
 
 // One news card: topic picture, headline, summary, and the date, source and
@@ -32,7 +34,7 @@ export default function NewsCard({ article, category }) {
           src={image}
           alt=""
           loading="lazy"
-          onError={() => setImage(topicImage(article.category || category))}
+          onError={() => setImage(fallbackImage(article, category))}
           className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
@@ -69,9 +71,12 @@ export default function NewsCard({ article, category }) {
 
         <div className="mt-auto pt-2 border-t border-border/40 space-y-1.5">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <span className={cn('text-[10px] font-bold px-2 py-0.5 rounded-md', getSourceStyle(article.source))}>
-              {article.source || 'Source not confirmed'}
-            </span>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className={cn('text-[10px] font-bold px-2 py-0.5 rounded-md', getSourceStyle(article.source))}>
+                {article.source || 'Source not confirmed'}
+              </span>
+              <VerifiedSourceBadge verified={isVerifiedSource(article)} />
+            </div>
             <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
               <CalendarDays className="w-3 h-3" />
               {published || 'Date not confirmed'}

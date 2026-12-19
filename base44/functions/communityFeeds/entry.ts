@@ -1,6 +1,7 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
 import { ARTICLE_SCHEMA, NEWS_PROMPTS, SOURCE_RULES } from '../../shared/newsBriefing.ts';
 import { cleanText, safeUrl } from '../../shared/safeUrl.ts';
+import { fetchArticleImage } from '../../shared/articleImage.ts';
 
 const EVENT_SCHEMA = {
   type: 'object',
@@ -36,7 +37,6 @@ function safeArticles(result) {
     published_date: cleanText(article?.published_date, 20),
     time_ago: cleanText(article?.time_ago, 40),
     is_local: Boolean(article?.is_local),
-    image_url: safeUrl(article?.image_url),
   }));
 }
 
@@ -104,7 +104,22 @@ For each event return:
         category: cleanText(i?.category, 40),
       }));
 
-      return Response.json({ articles: safeArticles(result), newcomer_insights: insights });
+      // Each story gets the lead image its own publisher uses, so no two
+      // stories share a picture. Batched, with a timeout per page.
+      const articles = safeArticles(result);
+      const illustrated: typeof articles = [];
+      for (let i = 0; i < articles.length; i += 6) {
+        const batch = articles.slice(i, i + 6);
+        const resolved = await Promise.all(
+          batch.map(async (article) => ({
+            ...article,
+            image_url: article.url ? await fetchArticleImage(article.url) : '',
+          }))
+        );
+        illustrated.push(...resolved);
+      }
+
+      return Response.json({ articles: illustrated, newcomer_insights: insights });
     }
 
     return Response.json({ error: 'Unknown action.' }, { status: 400 });
