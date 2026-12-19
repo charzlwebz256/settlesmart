@@ -1,11 +1,6 @@
-import { useState, useEffect, useRef } from 'react';
-import { base44 } from '@/api/base44Client';
 import { Button } from '@/components/ui/button';
 import { Calendar, Loader2, RefreshCw, LogOut, Plus, MapPin } from 'lucide-react';
 import { cn } from '@/lib/utils';
-
-// Base44-managed Google connection, so no Google Cloud setup is needed
-const CONNECTOR_ID = '6b25d9a8ca11d84405646843';
 
 function fmtMonth(iso) {
   try { return new Date(iso).toLocaleString('en', { month: 'short' }); } catch { return ''; }
@@ -19,72 +14,10 @@ function fmtTime(iso) {
   } catch { return ''; }
 }
 
-export default function MyGoogleCalendar() {
-  const [loading, setLoading] = useState(true);
-  const [connected, setConnected] = useState(false);
-  const [events, setEvents] = useState([]);
-  const [syncing, setSyncing] = useState(false);
-  const [error, setError] = useState(null);
-  const popupRef = useRef(null);
-
-  // Rule 2: reusable fetch doubles as connection check AND data loader
-  const fetchData = async () => {
-    try {
-      const res = await base44.functions.invoke('fetchMyGoogleCalendar', {});
-      setEvents(res.data.events || []);
-      setConnected(true);
-      setError(null);
-    } catch {
-      setConnected(false);
-      setEvents([]);
-    }
-  };
-
-  // Rule 1+2: check auth, then fetch to detect connection status
-  useEffect(() => {
-    (async () => {
-      const authed = await base44.auth.isAuthenticated();
-      if (authed) {
-        await fetchData();
-      }
-      setLoading(false);
-    })();
-  }, []);
-
-  // Rule 3: open OAuth popup, poll for close, then re-fetch
-  const handleConnect = async () => {
-    try {
-      setError(null);
-      const url = await base44.connectors.connectAppUser(CONNECTOR_ID);
-      const popup = window.open(url, '_blank');
-      popupRef.current = popup;
-      const timer = setInterval(() => {
-        if (!popup || popup.closed) {
-          clearInterval(timer);
-          fetchData();
-        }
-      }, 500);
-    } catch (err) {
-      setError(err?.message || 'Could not start Google authorization');
-    }
-  };
-
-  const handleDisconnect = async () => {
-    try {
-      setError(null);
-      await base44.connectors.disconnectAppUser(CONNECTOR_ID);
-      setConnected(false);
-      setEvents([]);
-    } catch (err) {
-      setError(err?.message || 'Could not disconnect');
-    }
-  };
-
-  const handleRefresh = async () => {
-    setSyncing(true);
-    await fetchData();
-    setSyncing(false);
-  };
+// The connection panel for the visitor's own Google Calendar. The events it
+// loads are also placed on the calendar itself by the Events page.
+export default function MyGoogleCalendar({ calendar }) {
+  const { loading, connected, events, syncing, error, connect, disconnect, sync } = calendar;
 
   if (loading) {
     return (
@@ -103,17 +36,17 @@ export default function MyGoogleCalendar() {
         </h3>
         {connected ? (
           <div className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={handleRefresh} disabled={syncing} className="rounded-xl gap-1.5">
-              <RefreshCw className={cn("w-3.5 h-3.5", syncing && "animate-spin")} />
+            <Button size="sm" variant="outline" onClick={sync} disabled={syncing} className="rounded-xl gap-1.5">
+              <RefreshCw className={cn('w-3.5 h-3.5', syncing && 'animate-spin')} />
               Refresh
             </Button>
-            <Button size="sm" variant="ghost" onClick={handleDisconnect} className="rounded-xl gap-1.5 text-muted-foreground">
+            <Button size="sm" variant="ghost" onClick={disconnect} className="rounded-xl gap-1.5 text-muted-foreground">
               <LogOut className="w-3.5 h-3.5" />
               Disconnect
             </Button>
           </div>
         ) : (
-          <Button size="sm" onClick={handleConnect} className="rounded-xl gap-1.5 bg-primary hover:bg-primary/90">
+          <Button size="sm" onClick={connect} className="rounded-xl gap-1.5 bg-primary hover:bg-primary/90">
             <Plus className="w-3.5 h-3.5" />
             Connect
           </Button>
@@ -124,34 +57,47 @@ export default function MyGoogleCalendar() {
 
       {!connected ? (
         <p className="text-sm text-muted-foreground">
-          Connect your Google Calendar to see your personal events alongside community events.
+          Connect your Google Calendar to see all of your own events on this calendar, in a colour of their own.
         </p>
       ) : events.length === 0 ? (
         <p className="text-sm text-muted-foreground">No upcoming events found in your calendar.</p>
       ) : (
-        <div className="space-y-2 max-h-96 overflow-y-auto">
-          {events.map(ev => (
-            <div key={ev.id} className="flex items-start gap-3 p-3 rounded-xl bg-muted/40">
-              <div className="flex-shrink-0 w-11 h-11 rounded-lg bg-primary/10 flex flex-col items-center justify-center">
-                <span className="text-[10px] font-bold text-primary uppercase">{fmtMonth(ev.start)}</span>
-                <span className="text-base font-bold text-primary leading-none">{fmtDay(ev.start)}</span>
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium truncate">{ev.title}</p>
-                <p className="text-xs text-muted-foreground">
-                  {ev.is_all_day
-                    ? 'All day'
-                    : `${fmtTime(ev.start)}${ev.end ? ` – ${fmtTime(ev.end)}` : ''}`}
-                </p>
-                {ev.location && (
-                  <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1 truncate">
-                    <MapPin className="w-3 h-3" /> {ev.location}
+        <>
+          <p className="text-xs text-muted-foreground mb-2">
+            {events.length} event{events.length !== 1 ? 's' : ''} loaded onto the calendar below.
+          </p>
+          <div className="space-y-2 max-h-96 overflow-y-auto">
+            {events.slice(0, 40).map((ev) => (
+              <div key={ev.id} className="flex items-start gap-3 p-3 rounded-xl bg-muted/40">
+                <div className="flex-shrink-0 w-11 h-11 rounded-lg bg-indigo-500/10 flex flex-col items-center justify-center">
+                  <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-300 uppercase">{fmtMonth(ev.start)}</span>
+                  <span className="text-base font-bold text-indigo-600 dark:text-indigo-300 leading-none">{fmtDay(ev.start)}</span>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium truncate">{ev.title}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {ev.is_all_day ? 'All day' : `${fmtTime(ev.start)}${ev.end ? ` – ${fmtTime(ev.end)}` : ''}`}
                   </p>
-                )}
+                  {ev.location && (
+                    <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1 truncate">
+                      <MapPin className="w-3 h-3" /> {ev.location}
+                    </p>
+                  )}
+                  {ev.description && (
+                    <p className="text-[11px] text-muted-foreground mt-1 max-h-10 overflow-hidden whitespace-pre-line">
+                      {ev.description}
+                    </p>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+          {events.length > 40 && (
+            <p className="text-[11px] text-muted-foreground mt-2">
+              Showing the next 40 of {events.length}. Every event is on the calendar below.
+            </p>
+          )}
+        </>
       )}
     </div>
   );

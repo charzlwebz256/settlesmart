@@ -14,6 +14,10 @@ import EventCard from '@/components/events/EventCard';
 import UpcomingReminders from '@/components/events/UpcomingReminders';
 import EventbriteFeed from '@/components/events/EventbriteFeed';
 import MyGoogleCalendar from '@/components/events/MyGoogleCalendar';
+import CalendarItemCard from '@/components/events/CalendarItemCard';
+import useMyGoogleCalendar from '@/hooks/useMyGoogleCalendar';
+import { buildCalendarItems, groupByDate } from '@/lib/calendarItems';
+import { getHolidays } from '@/lib/holidays';
 import { useLocation_ } from '@/lib/LocationContext';
 
 const CATEGORIES = [
@@ -57,6 +61,8 @@ export default function Events() {
     },
     initialData: [],
   });
+
+  const google = useMyGoogleCalendar();
 
   const savedIds = new Set(savedEvents.map(s => s.event_id));
 
@@ -110,7 +116,23 @@ export default function Events() {
     queryClient.invalidateQueries({ queryKey: ['savedEvents'] });
   };
 
-  const eventDates = events.map(e => e.date).filter(Boolean);
+  // Canada and Uganda public holidays, built across a wide range of years so
+  // the year view can be browsed in both directions.
+  const holidays = useMemo(() => {
+    const year = new Date().getFullYear();
+    return getHolidays(new Date(year - 2, 0, 1), new Date(year + 3, 11, 31), 'Both');
+  }, []);
+
+  // Community events, the visitor's own Google Calendar events and holidays in
+  // one list, which every calendar view reads from.
+  const calendarItems = useMemo(
+    () => buildCalendarItems({ communityEvents: events, googleEvents: google.events, holidays }),
+    [events, google.events, holidays]
+  );
+
+  const itemsByDate = useMemo(() => groupByDate(calendarItems), [calendarItems]);
+
+  const selectedKey = format(selectedDate, 'yyyy-MM-dd');
 
   const filtered = useMemo(() => {
     return events.filter(e => {
@@ -123,6 +145,16 @@ export default function Events() {
       return catMatch && dateMatch && cityMatch;
     });
   }, [events, category, selectedDate, viewAll, city]);
+
+  // Everything shown for the chosen day (or every upcoming item), with the
+  // community category and city filters still applied.
+  const dayItems = useMemo(() => {
+    const base = viewAll
+      ? calendarItems.filter((item) => item.kind !== 'holiday')
+      : itemsByDate[selectedKey] || [];
+    const allowed = new Set(filtered.map((event) => event.id));
+    return base.filter((item) => item.kind !== 'community' || allowed.has(item.event.id));
+  }, [viewAll, calendarItems, itemsByDate, selectedKey, filtered]);
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-6 pb-8">
@@ -156,7 +188,7 @@ export default function Events() {
       </div>
 
       {/* Personal Google Calendar sync, signed-in visitors only */}
-      {user && <MyGoogleCalendar />}
+      {user && <MyGoogleCalendar calendar={google} />}
 
       {/* Reminders panel */}
       {savedEvents.length > 0 && (
@@ -189,6 +221,22 @@ export default function Events() {
         </button>
       </div>
 
+      {/* Colour key for the three kinds of entries on the calendar */}
+      <div className="flex flex-wrap items-center gap-3 mb-3 text-[10px] text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-full bg-primary" /> Community events
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-full bg-indigo-500" /> My Google Calendar
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-full bg-amber-500" /> 🇨🇦 Canada holidays
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-full bg-amber-500" /> 🇺🇬 Uganda holidays
+        </span>
+      </div>
+
       {/* Calendar */}
       <div className="mb-4">
         {calView === 'strip' ? (
@@ -196,18 +244,18 @@ export default function Events() {
             <CalendarStrip
               selectedDate={selectedDate}
               onSelectDate={(d) => { setSelectedDate(d); setViewAll(false); }}
-              eventDates={eventDates}
+              itemsByDate={itemsByDate}
             />
           </div>
         ) : calView === 'month' ? (
           <MonthCalendarView
-            events={events}
+            itemsByDate={itemsByDate}
             selectedDate={selectedDate}
             onSelectDate={(d) => { setSelectedDate(d); setViewAll(false); }}
           />
         ) : (
           <YearCalendarView
-            events={events}
+            itemsByDate={itemsByDate}
             selectedDate={selectedDate}
             onSelectDate={(d) => { setSelectedDate(d); setViewAll(false); }}
           />
@@ -238,7 +286,7 @@ export default function Events() {
               {format(selectedDate, 'EEE, MMM d')}
             </span>
           )}
-          <span className="text-xs text-muted-foreground">{filtered.length} event{filtered.length !== 1 ? 's' : ''}</span>
+          <span className="text-xs text-muted-foreground">{dayItems.length} event{dayItems.length !== 1 ? 's' : ''}</span>
         </div>
       </div>
 
@@ -283,7 +331,7 @@ export default function Events() {
         <div className="flex justify-center py-20">
           <Loader2 className="w-6 h-6 animate-spin text-primary" />
         </div>
-      ) : filtered.length === 0 ? (
+      ) : dayItems.length === 0 ? (
         <div className="text-center py-16">
           <div className="text-4xl mb-4">📅</div>
           <h3 className="font-heading font-bold text-lg mb-2">No events found</h3>
@@ -294,20 +342,24 @@ export default function Events() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           <AnimatePresence>
-            {filtered.map((event, i) => (
+            {dayItems.map((item, i) => (
               <motion.div
-                key={event.id}
+                key={item.id}
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0 }}
                 transition={{ delay: i * 0.04 }}
               >
-                <EventCard
-                  event={event}
-                  saved={savedIds.has(event.id)}
-                  onSave={handleSave}
-                  onSetReminder={handleSetReminder}
-                />
+                {item.kind === 'community' ? (
+                  <EventCard
+                    event={item.event}
+                    saved={savedIds.has(item.event.id)}
+                    onSave={handleSave}
+                    onSetReminder={handleSetReminder}
+                  />
+                ) : (
+                  <CalendarItemCard item={item} />
+                )}
               </motion.div>
             ))}
           </AnimatePresence>
