@@ -31,6 +31,8 @@ import JourneyTimeline from '@/components/transit/JourneyTimeline';
 import JourneyBottomBar from '@/components/transit/JourneyBottomBar';
 import StartPointSheet from '@/components/transit/StartPointSheet';
 import JourneyTimeSheet from '@/components/transit/JourneyTimeSheet';
+import BusRadiusControl from '@/components/transit/BusRadiusControl';
+import useNearbyBuses, { DEFAULT_BUS_RADIUS } from '@/hooks/useNearbyBuses';
 import useStartPoint from '@/hooks/useStartPoint';
 import { saveJourney } from '@/lib/startPoint';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
@@ -52,6 +54,8 @@ const NO_SHAPE = [];
 
 const REVERSE_AFTER_M = 25;
 const RELOAD_STOPS_AFTER_M = 400;
+// At or past this zoom the map is showing a neighbourhood, not a whole city.
+const NEIGHBOURHOOD_ZOOM = 15;
 
 /**
  * The live transit planner: map plus directions sidebar.
@@ -77,7 +81,13 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   const [endSuggestions, setEndSuggestions] = useState([]);
   const [showStartSuggestions, setShowStartSuggestions] = useState(false);
   const [showEndSuggestions, setShowEndSuggestions] = useState(false);
-  const [showStops, setShowStops] = useState(true);
+  // Stops stay off at city zoom: they only appear close in, or when pinned on.
+  const [showStops, setShowStops] = useState(false);
+  const [mapZoom, setMapZoom] = useState(null);
+  // Live buses are only drawn around the rider, inside this radius.
+  const [busRadius, setBusRadius] = useState(DEFAULT_BUS_RADIUS);
+  // The stops layer shows close in, or anywhere while the toggle pins it on.
+  const stopsVisible = showStops || (Number.isFinite(mapZoom) && mapZoom >= NEIGHBOURHOOD_ZOOM);
   const [selectedOption, setSelectedOption] = useState(0);
   const [navigating, setNavigating] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
@@ -97,16 +107,21 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   // A route tapped on an alert chip is drawn from the daily schedule index, and
   // the network's stops are fetched only while the stops toggle is on.
   const [selectedRoute, setSelectedRoute] = useState(null);
+  // The whole network's stops are only fetched when the toggle pins them on;
+  // close in, the nearby list is enough to stay readable.
   const etsStops = useEtsStops(isEdmonton && showStops);
   const routeShape = useEtsRouteShape(isEdmonton ? selectedRoute : null);
   const [mapFocus, setMapFocus] = useState(null);
   const [selectedPin, setSelectedPin] = useState(null);
 
-  // A journey starts from one saved place, never from the device: the start is
-  // asked for once, then kept on this device and on the profile.
+  // A journey starts from one saved place: taken from the person's own location
+  // the first time, then kept on this device and on the profile.
   const { start, startReady, save: saveStart } = useStartPoint();
   const [startSheet, setStartSheet] = useState(false);
-  const [startAsked, setStartAsked] = useState(false);
+  const [startCapturing, setStartCapturing] = useState(false);
+  // When location is refused, journeys start from the saved city instead.
+  const [cityFallback, setCityFallback] = useState(null);
+  const effectiveStart = start || cityFallback;
   const [toQuery, setToQuery] = useState('');
   const [toSuggestions, setToSuggestions] = useState([]);
   const [toSearching, setToSearching] = useState(false);
@@ -141,13 +156,16 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     requestOnce,
   } = useDeviceLocation({ autoStart: locationConsent.granted && autoLocate });
 
+  // Refused, blocked or unavailable: the planner still works, from the saved city.
+  const locationUnavailable = locationConsent.declined || Boolean(locationError);
+
   // The compass is what makes the direction arrow point the right way while standing still.
   const compass = useDeviceOrientation();
 
   // Spoken turn-by-turn directions, like a navigation app.
   const { voiceOn, voiceSupported, toggleVoice, announce, resetVoice } = useVoiceGuidance();
 
-  const { stops, loading: stopsLoading, error: stopsError, load: loadStops, clear: clearStops } = useNearbyStops();
+  const { stops, loading: stopsLoading, error: stopsError, load: loadStops } = useNearbyStops();
   // Stops around the destination, so the closest alighting option is visible too.
   const {
     stops: destStops,
@@ -166,6 +184,68 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     });
     return data || null;
   };
+
+  // The person's own location, named once, becomes the start point.
+  const captureStart = async (coords) => {
+    if (!coords) return;
+    setStartCapturing(true);
+    try {
+      const place = await reverseAddress([coords.lat, coords.lng]).catch(() => null);
+      const street = String(place?.address || '').split(',')[0].trim();
+      await saveStart({
+        name: street ? `Your location, ${street}` : 'Your location',
+        address: place?.address || '',
+        lat: coords.lat,
+        lng: coords.lng,
+      });
+    } finally {
+      setStartCapturing(false);
+    }
+  };
+
+  const autoStartRef = useRef(false);
+  const pendingCaptureRef = useRef(false);
+  const fallbackTriedRef = useRef(false);
+
+  // First open with nothing saved: the start comes from the person's own
+  // location, so they never type it. It is asked for exactly once.
+  useEffect(() => {
+    if (!startReady || start || locationConsent.loading || !locationConsent.granted) return;
+    if (autoStartRef.current) return;
+    autoStartRef.current = true;
+    if (position) {
+      captureStart(position);
+      return;
+    }
+    pendingCaptureRef.current = true;
+    requestOnce();
+  }, [startReady, start, locationConsent.loading, locationConsent.granted, position]);
+
+  // The fix that answers that request becomes the start, and only that fix.
+  useEffect(() => {
+    if (!pendingCaptureRef.current || !position) return;
+    pendingCaptureRef.current = false;
+    captureStart(position);
+  }, [position?.lat, position?.lng, lastFixAt]);
+
+  // Refused or unavailable: journeys start from the saved city, quietly.
+  useEffect(() => {
+    if (!startReady || start || locationConsent.loading || fallbackTriedRef.current) return;
+    if (!locationUnavailable || !city) return;
+    fallbackTriedRef.current = true;
+    const label = [city, province, 'Canada'].filter(Boolean).join(', ');
+    geocodeAddress(label)
+      .then((coords) => {
+        if (!coords) return;
+        setCityFallback({
+          name: city,
+          address: [city, province].filter(Boolean).join(', '),
+          lat: coords[0],
+          lng: coords[1],
+        });
+      })
+      .catch(() => null);
+  }, [startReady, start, locationConsent.loading, locationUnavailable, city, province]);
 
   // Name the rider's position once, and again only after a real move.
   useEffect(() => {
@@ -192,43 +272,29 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   }, [position?.lat, position?.lng]);
 
   // Nearby stops follow the rider, refreshed only after moving a meaningful distance.
+  // The list stays useful in the sidebar; the map draws it only close in.
   useEffect(() => {
-    if (!position || !showStops) return;
+    if (!position) return;
     if (stopsCenterRef.current && distanceMeters(stopsCenterRef.current, position) < RELOAD_STOPS_AFTER_M) return;
     stopsCenterRef.current = position;
     loadStops([position.lat, position.lng]);
-  }, [position?.lat, position?.lng, showStops, loadStops]);
+  }, [position?.lat, position?.lng, loadStops]);
 
   // Stops around wherever the rider is heading, so the closest way off is clear.
   useEffect(() => {
-    if (!endCoords || !showStops) {
+    if (!endCoords) {
       clearDestStops();
       return;
     }
     loadDestStops(endCoords);
-  }, [endCoords?.join(','), showStops, loadDestStops, clearDestStops]);
+  }, [endCoords?.join(','), loadDestStops, clearDestStops]);
 
-  const toggleStops = () => {
-    if (showStops) {
-      setShowStops(false);
-      clearStops();
-      clearDestStops();
-      stopsCenterRef.current = null;
-    } else {
-      setShowStops(true);
-    }
-  };
+  const toggleStops = () => setShowStops((pinned) => !pinned);
 
+  // A deliberate tap: the device position becomes the saved start point.
   const useMyLocation = () => {
-    if (!position) return;
     setShowStartSuggestions(false);
-    setStartCoords([position.lat, position.lng]);
-    if (myAddress) {
-      setStartInput(myAddress);
-      return;
-    }
-    startLockedRef.current = true;
-    setStartInput('My current location');
+    locateStart();
   };
 
   const getPlaceSuggestions = async (query, setSuggestions, setShow) => {
@@ -348,19 +414,13 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     getRoute({ end: [pin.lat, pin.lng] });
   };
 
-  // Ask for a start point once, when nothing is saved yet.
+  // The start is the only origin, and it only changes when the person changes
+  // it: panning, zooming, changing the radius or reopening never moves it.
   useEffect(() => {
-    if (!startReady || start || startAsked) return;
-    setStartAsked(true);
-    setStartSheet(true);
-  }, [startReady, start, startAsked]);
-
-  // The saved start is the only origin: the map and the device never move it.
-  useEffect(() => {
-    if (!start) return;
-    setStartCoords([start.lat, start.lng]);
-    setStartInput(start.name || start.address || 'Start');
-  }, [start?.lat, start?.lng, start?.name]);
+    if (!effectiveStart) return;
+    setStartCoords([effectiveStart.lat, effectiveStart.lng]);
+    setStartInput(effectiveStart.name || effectiveStart.address || 'Start');
+  }, [effectiveStart?.lat, effectiveStart?.lng, effectiveStart?.name]);
 
   // A destination is searched against the schedule itself and the address book.
   useEffect(() => {
@@ -407,7 +467,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   }, [toQuery, isEdmonton, city, province]);
 
   const planJourneyTo = async (destination, choice) => {
-    if (!start) {
+    if (!effectiveStart) {
       setStartSheet(true);
       return;
     }
@@ -428,7 +488,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     try {
       const { data } = await base44.functions.invoke('etsLiveTransit', {
         action: 'journey',
-        from: { name: start.name, lat: start.lat, lng: start.lng },
+        from: { name: effectiveStart.name, lat: effectiveStart.lat, lng: effectiveStart.lng },
         to: { name: target.name, lat: target.lat, lng: target.lng },
         mode: when.mode,
         // "Leave now" leaves the clock to the schedule server, so the search
@@ -455,6 +515,16 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     planJourneyTo(place);
   };
 
+  // A deliberate tap inside the From row: take the start from the device again.
+  const locateStart = () => {
+    if (!locationConsent.granted) {
+      locationConsent.reopen();
+      return;
+    }
+    pendingCaptureRef.current = true;
+    requestOnce();
+  };
+
   // Only a deliberate pick changes the start, and the choice is kept everywhere.
   const pickStart = (place) => {
     setStartSheet(false);
@@ -471,9 +541,14 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
 
   const saveCurrentJourney = () => {
     const option = journey.options[journeyIndex];
-    if (!option || !start) return;
+    if (!option || !effectiveStart) return;
     saveJourney({
-      from: { name: start.name, address: start.address, lat: start.lat, lng: start.lng },
+      from: {
+        name: effectiveStart.name,
+        address: effectiveStart.address,
+        lat: effectiveStart.lat,
+        lng: effectiveStart.lng,
+      },
       to: endCoords ? { name: endInput, lat: endCoords[0], lng: endCoords[1] } : null,
       depart_at: option.depart_at,
       arrive_at: option.arrive_at,
@@ -495,6 +570,14 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     () => live.vehicles.find((vehicle) => busKey(vehicle) === selectedBusKey) || null,
     [live.vehicles, selectedBusKey]
   );
+
+  // Buses are drawn around the person: their live fix when there is one, and
+  // otherwise the start point they already chose.
+  const nearCenter = useMemo(
+    () => position || (effectiveStart ? { lat: effectiveStart.lat, lng: effectiveStart.lng } : null),
+    [position?.lat, position?.lng, effectiveStart?.lat, effectiveStart?.lng]
+  );
+  const nearby = useNearbyBuses(isEdmonton ? live.vehicles : NO_VEHICLES, nearCenter, busRadius);
 
   // Pulling down on the transit page fixes the position again and re-plans the trip.
   const lastRefreshRef = useRef(refreshSignal);
@@ -592,7 +675,15 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
 
       <div className="space-y-2 px-3 pt-2">
         <JourneySearch
-          start={start}
+          start={effectiveStart}
+          startNote={
+            !start && locationUnavailable && city
+              ? t('nearby.noLocation', { city })
+              : null
+          }
+          onUseLocation={locateStart}
+          locatingStart={startCapturing || locating}
+          locateLabel={t('nearby.locate')}
           onChangeStart={() => setStartSheet(true)}
           value={toQuery}
           onChange={setToQuery}
@@ -715,9 +806,11 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
           routeLegs={routeLegs}
           nearbyStops={mapStops}
           busStations={activeRoute?.nearby_bus_stations || []}
-          showStops={showStops}
+          showStops={stopsVisible}
+          stopsPinned={showStops}
           stopsLoading={stopsLoading || etsStops.loading}
           onToggleStops={toggleStops}
+          onZoomChange={setMapZoom}
           onPickDestination={pickDestination}
           onStopSelect={walkToStop}
           onPinSelect={(pin) => {
@@ -728,15 +821,25 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
             setSelectedBusKey(busKey(vehicle));
             setSelectedPin(null);
           }}
-          liveVehicles={isEdmonton ? live.vehicles : NO_VEHICLES}
+          liveVehicles={isEdmonton ? nearby.buses : NO_VEHICLES}
           indexStops={isEdmonton ? etsStops.stops : NO_STOPS}
           routeShape={isEdmonton ? routeShape.shape : NO_SHAPE}
-          serviceArea={isEdmonton ? live.area : null}
           focus={mapFocus}
           onLocate={requestOnce}
           locating={locating}
           navigating={navigating}
         />
+        {isEdmonton && nearCenter && !locationConsent.pending && (
+          <BusRadiusControl
+            value={busRadius}
+            onChange={setBusRadius}
+            count={nearby.count}
+            widened={nearby.widened}
+            shownRadius={nearby.shownRadius}
+            className="absolute left-3 z-10"
+            style={{ bottom: 'calc(3.75rem + env(safe-area-inset-bottom))' }}
+          />
+        )}
         {selectedPin && (
           <MapPinCard
             pin={selectedPin}

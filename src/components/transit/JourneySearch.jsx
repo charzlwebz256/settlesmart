@@ -1,4 +1,4 @@
-import { ChevronDown, Clock, Loader2, MapPin, Search, X } from 'lucide-react';
+import { ChevronDown, Clock, Loader2, LocateFixed, MapPin, Search, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const inputClass =
@@ -18,6 +18,10 @@ export default function JourneySearch({
   loading,
   disabled,
   note,
+  startNote,
+  onUseLocation,
+  locatingStart,
+  locateLabel,
   timeLabel,
   timeAria,
   onOpenTime,
@@ -40,14 +44,33 @@ export default function JourneySearch({
               <p className="truncate text-[11px] text-muted-foreground">{start.address}</p>
             )}
           </div>
-          <button
-            type="button"
-            onClick={onChangeStart}
-            className="flex-shrink-0 rounded-lg border border-border/60 px-2 py-1 text-[11px] font-semibold text-primary transition-colors hover:bg-muted"
-          >
-            Change start
-          </button>
+          <div className="flex flex-shrink-0 items-center gap-1">
+            {onUseLocation && (
+              <button
+                type="button"
+                onClick={onUseLocation}
+                aria-label={locateLabel || 'Use my location as the start point'}
+                title={locateLabel || 'Use my location as the start point'}
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-border/60 text-primary transition-colors hover:bg-muted"
+              >
+                {locatingStart ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <LocateFixed className="h-3.5 w-3.5" />
+                )}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onChangeStart}
+              className="rounded-lg border border-border/60 px-2 py-1 text-[11px] font-semibold text-primary transition-colors hover:bg-muted"
+            >
+              Change start
+            </button>
+          </div>
         </div>
+
+        {startNote && <p className="pl-7 text-[11px] leading-snug text-muted-foreground">{startNote}</p>}
 
         <div className="flex items-start gap-2">
           <span className="mt-6 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-accent/15">

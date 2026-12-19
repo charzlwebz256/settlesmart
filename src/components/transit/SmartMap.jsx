@@ -122,10 +122,11 @@ export default function SmartMap({
   liveVehicles = [],
   indexStops = NO_STOPS,
   routeShape = NO_SHAPE,
-  serviceArea,
   showStops,
+  stopsPinned,
   stopsLoading,
   onToggleStops,
+  onZoomChange,
   onPickDestination,
   onStopSelect,
   onPinSelect,
@@ -148,8 +149,8 @@ export default function SmartMap({
   const stopsLayer = useRef(null);
   const routeShapeLine = useRef(null);
   // Follow me keeps the rider in view until they take the map by hand.
-  const handlers = useRef({ onPickDestination, onStopSelect, onPinSelect, onVehicleSelect });
-  handlers.current = { onPickDestination, onStopSelect, onPinSelect, onVehicleSelect };
+  const handlers = useRef({ onPickDestination, onStopSelect, onPinSelect, onVehicleSelect, onZoomChange });
+  handlers.current = { onPickDestination, onStopSelect, onPinSelect, onVehicleSelect, onZoomChange };
 
   const [ready, setReady] = useState(false);
   const [failure, setFailure] = useState(null);
@@ -226,10 +227,14 @@ export default function SmartMap({
         return;
       }
 
+      // The map opens on the rider, or on their saved start point, never on the
+      // whole city: the view is always the person's own neighbourhood.
+      const anchor = userPosition || (startCoords ? { lat: startCoords[0], lng: startCoords[1] } : null);
+
       // One finger pans the map everywhere, phone included.
       const map = new maps.Map(container, {
-        center: userPosition || FALLBACK_CENTER,
-        zoom: userPosition ? 15 : 12,
+        center: anchor || FALLBACK_CENTER,
+        zoom: anchor ? 15 : 12,
         disableDefaultUI: true,
         gestureHandling: 'greedy',
         clickableIcons: false,
@@ -246,6 +251,10 @@ export default function SmartMap({
       map.addListener('dragstart', () => {
         setFollow(false);
       });
+
+      // The planner decides what to draw at city zoom and what to draw close in.
+      map.addListener('zoom_changed', () => handlers.current.onZoomChange?.(map.getZoom()));
+      handlers.current.onZoomChange?.(map.getZoom());
 
       // Let Google measure the canvas once the layout has settled.
       settleTimer = setTimeout(() => maps.event.trigger(map, 'resize'), 200);
@@ -308,15 +317,17 @@ export default function SmartMap({
     overlays.current.accuracy.setVisible(radius > 0);
   }, [ready, userPosition?.lat, userPosition?.lng, accuracy, heading]);
 
-  // Centre once on the first real fix and then stay put: the rider keeps their
-  // bearings from the direction arrow instead of the map chasing them.
+  // Centre once on the first real fix, or on the saved start point, and then stay
+  // put: the rider keeps their bearings from the direction arrow instead of the
+  // map chasing them.
   useEffect(() => {
-    if (!ready || !mapRef.current || !userPosition) return;
-    if (centred) return;
-    mapRef.current.setCenter(userPosition);
-    mapRef.current.setZoom(zoomForAccuracy(accuracy));
+    if (!ready || !mapRef.current || centred) return;
+    const anchor = userPosition || (startCoords ? { lat: startCoords[0], lng: startCoords[1] } : null);
+    if (!anchor) return;
+    mapRef.current.setCenter(anchor);
+    mapRef.current.setZoom(userPosition ? zoomForAccuracy(accuracy) : 15);
     setCentred(true);
-  }, [ready, userPosition?.lat, userPosition?.lng, centred]);
+  }, [ready, userPosition?.lat, userPosition?.lng, startCoords?.join(','), centred]);
 
   // Start, destination, transit stops and bus stations. Every pin answers a tap
   // with its own details, so the map itself is a way to explore.
@@ -485,19 +496,6 @@ export default function SmartMap({
     setCentred(true);
   }, [ready, focus?.id]);
 
-  // Edmonton is framed as its whole service area, so no live bus sits off screen.
-  useEffect(() => {
-    if (!ready || !mapRef.current || !serviceArea || serviceArea.length !== 4) return;
-    const maps = mapsRef.current;
-    const [south, north, west, east] = serviceArea;
-    mapRef.current.fitBounds(
-      new maps.LatLngBounds({ lat: south, lng: west }, { lat: north, lng: east }),
-      fitPadding()
-    );
-    setFollow(false);
-    setCentred(true);
-  }, [ready, serviceArea?.join(',')]);
-
   // Planned journey: every leg in its own style, its stops, framed in full.
   useEffect(() => {
     if (!ready || !mapRef.current) return;
@@ -570,10 +568,12 @@ export default function SmartMap({
     mapRef.current.panTo(userPosition);
   }, [ready, follow, userPosition?.lat, userPosition?.lng]);
 
+  // Recentring falls back to the saved start point when there is no live fix.
   const recentre = () => {
-    if (userPosition) {
-      mapRef.current?.panTo(userPosition);
-      mapRef.current?.setZoom(zoomForAccuracy(accuracy));
+    const anchor = userPosition || (startCoords ? { lat: startCoords[0], lng: startCoords[1] } : null);
+    if (anchor) {
+      mapRef.current?.panTo(anchor);
+      mapRef.current?.setZoom(userPosition ? zoomForAccuracy(accuracy) : 15);
     }
     setFollow(true);
     if (!userPosition || !Number.isFinite(accuracy) || accuracy > 50) onLocate?.();
@@ -674,14 +674,14 @@ export default function SmartMap({
             onClick={onToggleStops}
             className={cn(
               'absolute left-3 z-10 flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 py-2 text-[11px] font-semibold shadow-lg backdrop-blur transition-colors',
-              showStops
+              stopsPinned
                 ? 'border-primary bg-primary text-primary-foreground'
                 : 'border-border/60 bg-card/95 text-foreground hover:bg-card'
             )}
             style={{ bottom: SAFE_BOTTOM }}
           >
             {stopsLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bus className="h-3.5 w-3.5" />}
-            {showStops ? 'Hide stops' : 'Transit stops'}
+            {stopsPinned ? 'Hide stops' : 'Transit stops'}
           </button>
         </>
       )}
