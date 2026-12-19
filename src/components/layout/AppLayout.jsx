@@ -135,7 +135,7 @@ export default function AppLayout() {
             </Link>
           )}
 
-          {/* Desktop Nav: Home, Explore and Nexa, plus the single More door */}
+          {/* Desktop Nav: Home, Explore and Nexa, plus the single SmartLife door */}
           <nav ref={navRef} className="hidden md:flex min-w-0 items-center gap-0.5">
             {NAV_BAR.map(item => {
               const isActive = activeTab === item.path;

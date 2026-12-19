@@ -1,8 +1,8 @@
 import {
   Home, Compass, MessageCircle,
   Wallet, Search, MapPin, Building2, Heart, Briefcase, Sparkles, GraduationCap, BookOpen,
-  LayoutGrid, Newspaper, Bus, Scale, Info, Plug, BarChart3, ShieldAlert,
-  ListChecks, User,
+  Newspaper, Bus, Scale, Info, Plug, BarChart3, ShieldAlert,
+  ListChecks, User, CalendarDays,
 } from 'lucide-react';
 
 // Single source of truth for navigation. The desktop header (AppLayout) and the
@@ -16,7 +16,7 @@ export const EMERGENCY_LINK = {
   tone: 'danger',
 };
 
-// Explore is a hub of four grouped cards, each with its own page at
+// Explore is a hub of five grouped cards, each with its own page at
 // /explore/<slug>. The same groups feed the hub, the group pages and the counts.
 export const EXPLORE_GROUPS = [
   {
@@ -105,6 +105,26 @@ export const EXPLORE_GROUPS = [
       },
     ],
   },
+  {
+    slug: 'community',
+    title: 'Community',
+    description: 'Events, workshops and ways to meet people and give back.',
+    icon: CalendarDays,
+    items: [
+      {
+        path: '/events',
+        label: 'Events',
+        icon: CalendarDays,
+        description: 'Community events, workshops and gatherings near you, with a calendar view.',
+      },
+      {
+        path: '/volunteer',
+        label: 'Volunteering',
+        icon: Heart,
+        description: 'Find volunteer roles that build Canadian experience and references.',
+      },
+    ],
+  },
 ];
 
 // The one overflow door: everything that is not Home, Explore or Nexa.
@@ -119,7 +139,7 @@ export const MORE_GROUPS = [
   {
     heading: 'Resources',
     items: [
-      { path: '/more-tools', label: 'More tools', icon: LayoutGrid },
+      { path: '/more-tools', label: 'SmartLife', icon: Sparkles },
       { path: '/news', label: 'News and Updates', icon: Newspaper },
       { path: '/resources/directory', label: 'National Directory', icon: BookOpen },
       { path: '/transit-map', label: 'Transit Map', icon: Bus },
@@ -148,8 +168,8 @@ export const PRIMARY_TABS = [
 // The fourth button, on both devices. It only ever opens its list.
 export const MORE_ENTRY = {
   path: '/more',
-  label: 'More',
-  icon: LayoutGrid,
+  label: 'SmartLife',
+  icon: Sparkles,
   groups: MORE_GROUPS,
 };
 

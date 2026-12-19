@@ -43,7 +43,7 @@ export default function Explore() {
       <div className="mb-6">
         <h1 className="mb-2 font-heading text-2xl font-bold md:text-3xl">Explore</h1>
         <p className="max-w-2xl text-sm text-muted-foreground">
-          Four places to start, grouped the way life actually works. Open a card to see the tools inside.
+          Five places to start, grouped the way life actually works. Open a card to see the tools inside.
         </p>
       </div>
 

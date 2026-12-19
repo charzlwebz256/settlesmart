@@ -5,7 +5,7 @@ import NavSheet from '@/components/layout/NavSheet';
 import { NAV_BAR, visibleGroups } from '@/lib/navigationConfig';
 
 // Mobile bar: the same four buttons as the desktop header, read from the shared
-// navigation config. Home, Explore and Nexa go straight to their pages; More
+// navigation config. Home, Explore and Nexa go straight to their pages; SmartLife
 // opens a bottom sheet with the full list.
 export default function MobileBottomNav({ activeTab, location, user }) {
   const [openSheet, setOpenSheet] = useState(null);
@@ -22,7 +22,7 @@ export default function MobileBottomNav({ activeTab, location, user }) {
     <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 safe-area-bottom select-none">
       <NavSheet
         open={!!sheetTab}
-        title={sheetTab?.label || 'More'}
+        title={sheetTab?.label || 'SmartLife'}
         groups={sheetGroups}
         pathname={location.pathname}
         onClose={() => setOpenSheet(null)}

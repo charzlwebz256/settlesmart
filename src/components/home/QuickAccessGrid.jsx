@@ -20,7 +20,7 @@ const categories = [
   { icon: AlertTriangle, label: 'Emergency Support', color: 'bg-red-500/10 text-red-600', path: '/emergency' },
   { icon: MapPin, label: 'Settlement Services', color: 'bg-orange-500/10 text-orange-600', path: '/services?category=settlement' },
   { icon: Newspaper, label: 'News & Updates', color: 'bg-slate-500/10 text-slate-600', path: '/news' },
-  { icon: LayoutGrid, label: 'More Tools', color: 'bg-slate-500/10 text-slate-600', path: '/more-tools' },
+  { icon: LayoutGrid, label: 'SmartLife', color: 'bg-slate-500/10 text-slate-600', path: '/more-tools' },
 ];
 
 export default function QuickAccessGrid() {

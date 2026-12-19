@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Clapperboard, Plane, ShoppingBag, Clock, ArrowRight, Wrench } from 'lucide-react';
+import { Clapperboard, Plane, ShoppingBag, Clock, ArrowRight, Sparkles } from 'lucide-react';
 
 // Secondary tools live here so the main navigation stays on the core path:
 // checklist, verified services nearby, and the assistant.
@@ -39,12 +39,11 @@ export default function MoreTools() {
     <div className="mx-auto max-w-3xl px-4 py-8 pb-24 md:pb-12">
       <div className="mb-6">
         <h1 className="mb-2 flex items-center gap-2 font-heading font-bold text-2xl md:text-3xl">
-          <Wrench className="h-6 w-6 text-primary" />
-          More tools
+          <Sparkles className="h-6 w-6 text-primary" />
+          SmartLife
         </h1>
         <p className="text-sm text-muted-foreground">
-          Extra everyday tools for life in Canada. Your settlement path stays in the main menu: checklist, services
-          near you, and Nexa.
+          Everyday tools for life in Canada. Your settlement path stays in Explore and Nexa.
         </p>
       </div>
 
