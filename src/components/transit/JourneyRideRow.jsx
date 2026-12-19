@@ -10,7 +10,8 @@ import { useLanguage } from '@/lib/i18n/LanguageProvider';
 // with the bus advancing down it as the feed reports.
 export default function JourneyRideRow({ leg, vehicles, feedAt, following, rowRef }) {
   const { t } = useLanguage();
-  const [open, setOpen] = useState(false);
+  // The ride opens on its stop list, in the order the bus calls at them.
+  const [open, setOpen] = useState(true);
   const [reached, setReached] = useState(-1);
   const vehicle = findLiveVehicle(leg, vehicles, feedAt);
   const nearest = vehicle ? nearestStopIndex(leg.stops, vehicle) : -1;

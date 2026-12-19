@@ -100,9 +100,9 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   const { city, province } = useLocation_();
   // The map can be moved to any city in Canada, independent of the rider's GPS.
   // With no saved city the map opens on Edmonton, whose schedule the journeys use.
-  const [viewProvince, setViewProvince] = useState(city ? province || '' : 'Alberta');
-  const [viewCity, setViewCity] = useState(city || 'Edmonton');
-  const [cityLoading, setCityLoading] = useState(false);
+  // The map's city is the rider's own, or Edmonton when none is saved: both the
+  // live feed and the journey schedule are Edmonton's.
+  const [viewCity] = useState(city || 'Edmonton');
   // Live Edmonton buses and service alerts, only while Edmonton is the city on
   // the map: every other city keeps the schedule view and sees no live section.
   const isEdmonton = viewCity === 'Edmonton';
@@ -115,7 +115,6 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   // close in, the nearby list is enough to stay readable.
   const etsStops = useEtsStops(isEdmonton && showStops);
   const routeShape = useEtsRouteShape(isEdmonton ? selectedRoute : null);
-  const [mapFocus, setMapFocus] = useState(null);
   const [selectedPin, setSelectedPin] = useState(null);
 
   // A journey starts from one saved place: taken from the person's own location
@@ -398,20 +397,6 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     setShowEndSuggestions(false);
     const address = await reverseAddress([lat, lng]);
     setEndInput(address || 'Dropped pin');
-  };
-
-  // Bring any city in Canada onto the map, then plan from wherever the rider is.
-  const showCity = async () => {
-    if (!viewCity) return;
-    setCityLoading(true);
-    try {
-      const label = [viewCity, viewProvince, 'Canada'].filter(Boolean).join(', ');
-      const coords = await geocodeAddress(label);
-      if (!coords) return;
-      setMapFocus({ lat: coords[0], lng: coords[1], zoom: 12, id: Date.now() });
-    } finally {
-      setCityLoading(false);
-    }
   };
 
   // A tapped pin can become the destination straight from the map.
@@ -807,7 +792,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
           vehicleFollow={journeyStarted && followStops}
           nearbyStops={mapStops}
           busStations={activeRoute?.nearby_bus_stations || []}
-          showStops={stopsVisible}
+          showStops={stopsVisible && !journeyOption}
           stopsPinned={showStops}
           stopsLoading={stopsLoading || etsStops.loading}
           onToggleStops={toggleStops}
@@ -825,7 +810,6 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
           liveVehicles={isEdmonton ? nearby.buses : NO_VEHICLES}
           indexStops={isEdmonton ? etsStops.stops : NO_STOPS}
           routeShape={isEdmonton ? routeShape.shape : NO_SHAPE}
-          focus={mapFocus}
           onLocate={requestOnce}
           locating={locating}
           navigating={navigating}
@@ -900,7 +884,8 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
         className="order-2 w-full border-t border-border/50 bg-card md:order-1 md:h-full md:w-1/4 md:overflow-y-auto md:border-r md:border-t-0"
       >
         <div className="space-y-4 p-4">
-          {journeyOpen && journeyOption ? (
+          {/* The journey detail sits in the sidebar, where the old city picker was. */}
+          {journeyOption && (
             <JourneyDetailBody
               option={journeyOption}
               vehicles={live.vehicles}
@@ -916,8 +901,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
                 setJourneySaved(false);
               }}
             />
-          ) : (
-          <>
+          )}
           <TransitControlPanel
             startInput={startInput}
             startSuggestions={startSuggestions}
@@ -956,13 +940,6 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
             onSelectOption={setSelectedOption}
             onStartNavigation={startNavigation}
             navigating={navigating}
-            viewProvince={viewProvince}
-            viewCity={viewCity}
-            onViewProvince={(value) => { setViewProvince(value); setViewCity(''); }}
-            onViewCity={setViewCity}
-            onShowCity={showCity}
-            cityLoading={cityLoading}
-            viewingCity={selectedPin?.type === 'city' ? selectedPin.name : ''}
           />
 
           <LocationStatusBar
@@ -992,8 +969,6 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
               title="Stops near your destination"
               idleText=""
             />
-          )}
-          </>
           )}
         </div>
       </aside>
