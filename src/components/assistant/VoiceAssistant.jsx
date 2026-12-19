@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Loader2, Mic } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import { cn } from '@/lib/utils';
+import { playNexaVoice, stopNexaVoice } from '@/lib/nexaVoice';
 
 const NAVIGATION_MAP = {
   'job search': '/jobs',
@@ -70,6 +71,8 @@ export default function VoiceAssistant() {
     }
     
     loadSiteData();
+
+    return () => stopNexaVoice();
   }, []);
 
   const loadSiteData = async () => {
@@ -91,33 +94,8 @@ export default function VoiceAssistant() {
       recognitionRef.current?.stop();
     } else {
       setTranscript('');
+      stopNexaVoice();
       recognitionRef.current?.start();
-    }
-  };
-
-  const speak = (text) => {
-    if ('speechSynthesis' in window) {
-      speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.rate = 1.0;
-      utterance.pitch = 1.5;
-      
-      // Get female voice with American accent
-      const voices = speechSynthesis.getVoices();
-      const femaleVoice = voices.find(v => 
-        v.lang.startsWith('en-US') && (
-          v.name.toLowerCase().includes('female') ||
-          v.name.toLowerCase().includes('woman') ||
-          v.name.toLowerCase().includes('zira') ||
-          v.name.toLowerCase().includes('victoria') ||
-          v.name.toLowerCase().includes('samantha') ||
-          v.name.toLowerCase().includes('moira') ||
-          v.name.toLowerCase().includes('karen')
-        )
-      ) || voices.find(v => v.lang.startsWith('en-US'));
-      
-      if (femaleVoice) utterance.voice = femaleVoice;
-      speechSynthesis.speak(utterance);
     }
   };
 
@@ -131,7 +109,8 @@ export default function VoiceAssistant() {
       for (const [keyword, path] of Object.entries(NAVIGATION_MAP)) {
         if (lowerQuestion.includes(keyword)) {
           navigate(path);
-          speak(`Navigating to ${keyword}`);
+          stopNexaVoice();
+          playNexaVoice(`Navigating to ${keyword}`);
           setLoading(false);
           setTranscript('');
           return;
@@ -148,9 +127,10 @@ export default function VoiceAssistant() {
         mode: 'voice',
       });
 
-      speak(data?.answer || '');
+      stopNexaVoice();
+      playNexaVoice(data?.answer || '');
     } catch (error) {
-      speak('Sorry, I encountered an error. Please try again.');
+      playNexaVoice('Sorry, I encountered an error. Please try again.');
     } finally {
       setLoading(false);
       setTranscript('');

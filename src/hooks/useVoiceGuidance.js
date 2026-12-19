@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { playNexaVoice, stopNexaVoice } from '@/lib/nexaVoice';
 
-const isSupported = () => typeof window !== 'undefined' && 'speechSynthesis' in window;
+// The studio voice plays in any browser; only a failure of that voice falls
+// back to the device's own speech engine.
+const isSupported = () => typeof window !== 'undefined';
 
 // Units written short on screen are read out in full by the voice.
 function speakable(text) {
@@ -23,15 +26,11 @@ export default function useVoiceGuidance() {
 
   enabledRef.current = voiceOn;
 
-  useEffect(() => {
-    return () => {
-      if (isSupported()) window.speechSynthesis.cancel();
-    };
-  }, []);
+  useEffect(() => () => stopNexaVoice(), []);
 
   const toggleVoice = useCallback(() => {
     setVoiceOn((on) => {
-      if (on && isSupported()) window.speechSynthesis.cancel();
+      if (on) stopNexaVoice();
       return !on;
     });
   }, []);
@@ -42,23 +41,12 @@ export default function useVoiceGuidance() {
     const id = key || text;
     if (id === spokenKeyRef.current) return;
     spokenKeyRef.current = id;
-    const synth = window.speechSynthesis;
-    synth.cancel();
-    const utterance = new SpeechSynthesisUtterance(speakable(text));
-    utterance.lang = 'en-CA';
-    utterance.rate = 1.02;
-    utterance.pitch = 1;
-    // Browsers stay silent when no voice is picked, so choose a Canadian one.
-    const voices = synth.getVoices();
-    const voice =
-      voices.find((v) => /^en[-_]CA/i.test(v.lang)) || voices.find((v) => /^en/i.test(v.lang));
-    if (voice) utterance.voice = voice;
-    synth.speak(utterance);
+    playNexaVoice(speakable(text));
   }, []);
 
   const resetVoice = useCallback(() => {
     spokenKeyRef.current = '';
-    if (isSupported()) window.speechSynthesis.cancel();
+    stopNexaVoice();
   }, []);
 
   return { voiceOn: voiceOn && isSupported(), voiceSupported: isSupported(), toggleVoice, announce, resetVoice };
