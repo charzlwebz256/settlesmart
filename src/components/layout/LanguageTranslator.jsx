@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Globe } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const LANGUAGES = [
@@ -38,10 +37,11 @@ export default function LanguageTranslator() {
     <div className="relative">
       <button
         onClick={() => setOpen(!open)}
-        className="flex items-center gap-1.5 px-3 py-2 rounded-lg hover:bg-muted transition-colors text-sm font-medium text-muted-foreground hover:text-foreground"
+        aria-label="Translate this page"
+        aria-expanded={open}
+        className="flex min-w-[44px] min-h-[44px] items-center justify-center gap-1.5 rounded-lg px-2.5 hover:bg-muted transition-colors text-sm font-medium text-muted-foreground hover:text-foreground"
         title="Translate this page"
       >
-        <Globe className="w-4 h-4" />
         <span className="hidden sm:inline">{currentLang?.flag} {currentLang?.label}</span>
         <span className="sm:hidden">{currentLang?.flag}</span>
       </button>
