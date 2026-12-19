@@ -130,7 +130,7 @@ export default async function (req) {
       body: JSON.stringify({
         interface: 'nuance_live',
         personality: {
-          persona_id: 'sonia',
+          persona_id: 'mira',
           system_prompt: buildPrompt(profile, guest),
         },
         interface_setup: {
@@ -153,7 +153,19 @@ export default async function (req) {
       } catch (_e) {
         parsed = null;
       }
-      if (response.status === 429 || parsed?.code === 'credits_spent') {
+      const code = parsed?.code || parsed?.error?.code || null;
+      if (response.status === 400 && code === 'persona_unavailable') {
+        console.error(`Nuance refused the persona: status ${response.status}, body ${raw}`);
+        return Response.json(
+          {
+            error:
+              "Nexa's live voice is being updated right now, so video calls are paused for a short while. Her text chat still works as usual.",
+            code: 'persona_unavailable',
+          },
+          { status: 503 }
+        );
+      }
+      if (response.status === 429 || code === 'credits_spent') {
         return Response.json(
           {
             error: 'Nexa has used all of her voice minutes for today. They renew at 00:00 UTC.',

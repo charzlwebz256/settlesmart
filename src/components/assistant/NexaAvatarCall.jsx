@@ -36,6 +36,9 @@ function describeError(error) {
   if (name === 'WebRTCUnavailableError') {
     return 'This browser cannot place a live call. Try Chrome, Edge or Safari, or use the text chat.';
   }
+  if (error?.code === 'persona_unavailable') {
+    return error.message || "Nexa's live voice is being updated right now, so video calls are paused for a short while. Her text chat still works as usual.";
+  }
   return 'Nexa could not start a voice call just now. Please try again in a moment, or use the text chat.';
 }
 
@@ -145,6 +148,11 @@ export default function NexaAvatarCall({ guest = null, className, onUseChat }) {
         case 'tracks-changed':
           if (conversation.avatar.videoTrack && videoRef.current) {
             conversation.avatar.videoTrack.attach(videoRef.current);
+            try {
+              if (!pausedRef.current) videoRef.current.play();
+            } catch (_e) {
+              // The track still shows; the browser resumes it on the next tap.
+            }
           }
           if (conversation.avatar.audioTrack && audioRef.current) {
             conversation.avatar.audioTrack.attach(audioRef.current);
@@ -161,6 +169,13 @@ export default function NexaAvatarCall({ guest = null, className, onUseChat }) {
           resetQuiet();
           break;
         case 'avatar-presented':
+          // Her face is the point of the call: start the picture as soon as she
+          // is ready, while the visitor's own camera stays off.
+          try {
+            if (!pausedRef.current) videoRef.current?.play();
+          } catch (_e) {
+            // The track still shows; the browser resumes it on the next tap.
+          }
           conversation
             .sendInterfaceEvent({
               type: 'response.create',
