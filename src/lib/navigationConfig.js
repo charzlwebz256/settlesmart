@@ -1,7 +1,7 @@
 import {
   Home, Compass, MessageCircle,
   Wallet, Search, MapPin, Building2, Heart, Briefcase, Sparkles, GraduationCap, BookOpen,
-  Newspaper, Bus, Scale, Info, Plug, BarChart3, ShieldAlert,
+  LayoutGrid, Newspaper, Bus, Scale, Info, Plug, BarChart3, ShieldAlert,
   ListChecks, User, CalendarDays,
 } from 'lucide-react';
 
@@ -168,8 +168,8 @@ export const PRIMARY_TABS = [
 // The fourth button, on both devices. It only ever opens its list.
 export const MORE_ENTRY = {
   path: '/more',
-  label: 'SmartLife',
-  icon: Sparkles,
+  label: 'More',
+  icon: LayoutGrid,
   groups: MORE_GROUPS,
 };
 
