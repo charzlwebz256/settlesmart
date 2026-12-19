@@ -5,7 +5,6 @@ import {
   LocateFixed,
   Navigation,
   Map as MapIcon,
-  MapPinOff,
   Mountain,
   Satellite,
   Bus,
@@ -14,6 +13,7 @@ import { cn } from '@/lib/utils';
 import { loadGoogleMaps, onMapsAuthFailure } from '@/lib/googleMaps';
 import { bearingBetween, distanceMeters } from '@/lib/geo';
 import DirectionArrow from '@/components/transit/DirectionArrow';
+import LeafletMap from '@/components/transit/LeafletMap';
 import { busKey, isDim, shortLabel } from '@/lib/etsLive';
 import { buildPath, distanceAlong, pointAlong } from '@/lib/busMotion';
 
@@ -731,35 +731,49 @@ export default function SmartMap({
     <div className="relative h-full min-h-[280px] w-full overflow-hidden bg-muted">
       <div ref={containerRef} className="absolute inset-0" aria-label="Transit map" />
 
-      {(failure || !ready) && (
+      {!failure && !ready && (
         <div className="absolute inset-0 flex items-center justify-center bg-muted p-4">
-          {failure ? (
-            <div className="max-w-sm rounded-2xl border border-border/60 bg-card p-5 text-center shadow-sm">
-              <MapPinOff className="mx-auto mb-2 h-6 w-6 text-primary" />
-              <p className="font-heading text-sm font-semibold">
-                {failure === 'missing-key' ? 'Google Maps key needed' : 'The map could not load here'}
-              </p>
-              <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-                {failure === 'missing-key'
-                  ? 'Add your Google Maps JavaScript API key in the dashboard under Secrets to switch the map on. Directions and nearby stops still work below.'
-                  : failure === 'auth-failed'
-                    ? `Google Maps refused the key for ${typeof window !== 'undefined' ? window.location.hostname : 'this site'}. Add that address to the key's allowed websites in Google Cloud, then tap Try again.`
-                    : 'The map service did not answer in time. Check your connection and tap Try again. Directions and nearby stops still work below.'}
-              </p>
-              <button
-                onClick={retry}
-                className="mt-3 rounded-xl border border-border/60 bg-card px-3 py-1.5 text-[11px] font-semibold text-primary transition-colors hover:bg-muted"
-              >
-                Try again
-              </button>
-            </div>
-          ) : (
-            <div className="flex flex-col items-center gap-2">
-              <Loader2 className="h-5 w-5 animate-spin text-primary" />
-              <p className="text-[11px] font-medium text-muted-foreground">Loading Google Maps…</p>
-            </div>
-          )}
+          <div className="flex flex-col items-center gap-2">
+            <Loader2 className="h-5 w-5 animate-spin text-primary" />
+            <p className="text-[11px] font-medium text-muted-foreground">Loading Google Maps…</p>
+          </div>
         </div>
+      )}
+
+      {/* Google refused the key on this address: the same map, on OpenStreetMap. */}
+      {failure && (
+        <>
+          <LeafletMap
+            userPosition={userPosition}
+            accuracy={accuracy}
+            heading={heading}
+            startCoords={startCoords}
+            endCoords={endCoords}
+            routePath={routePath}
+            routeLegs={routeLegs}
+            nearbyStops={nearbyStops}
+            indexStops={indexStops}
+            liveVehicles={liveVehicles}
+            focusVehicle={focusVehicle}
+            vehicleFollow={vehicleFollow}
+            showStops={showStops}
+            stopsPinned={stopsPinned}
+            stopsLoading={stopsLoading}
+            onToggleStops={onToggleStops}
+            onZoomChange={onZoomChange}
+            onPickDestination={onPickDestination}
+            onPinSelect={onPinSelect}
+            onVehicleSelect={onVehicleSelect}
+            onLocate={onLocate}
+            locating={locating}
+          />
+          <button
+            onClick={retry}
+            className="absolute bottom-4 left-3 z-[3] rounded-xl border border-border/60 bg-card/95 px-3 py-1.5 text-[10px] font-semibold text-primary shadow"
+          >
+            Try Google Maps again
+          </button>
+        </>
       )}
 
       {ready && (
