@@ -37,6 +37,8 @@ export function useConsent(type, sourcePage) {
     declined: status === CONSENT_STATUS.DECLINED,
     accept: () => decide(CONSENT_STATUS.ACCEPTED),
     decline: () => decide(CONSENT_STATUS.DECLINED),
+    // "Change my mind" puts the question back on screen without erasing the answer.
+    reopen: () => setStatus(CONSENT_STATUS.PENDING),
     refresh,
   };
 }

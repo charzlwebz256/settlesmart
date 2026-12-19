@@ -8,7 +8,7 @@ import { useCityDetection } from '@/hooks/useCityDetection';
 import { safeHref } from '@/lib/safeUrl';
 import LocationPicker from '@/components/location/LocationPicker';
 import LocationConsent from '@/components/consent/LocationConsent';
-import { Link } from 'react-router-dom';
+import BlockedPanel from '@/components/consent/BlockedPanel';
 import { useConsent } from '@/hooks/useConsent';
 import { CONSENT_TYPES } from '@/lib/consent';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
@@ -95,10 +95,11 @@ export default function NearMe() {
         />
       )}
       {locationConsent.declined && (
-        <p className="mb-4 text-[11px] leading-relaxed text-muted-foreground">
-          {t('consent.locationOff')}{' '}
-          <Link to="/profile" className="font-semibold text-primary hover:underline">{t('consent.manageInProfile')}</Link>
-        </p>
+        <BlockedPanel
+          className="mb-4"
+          message={t('consent.declineLocation')}
+          onChangeMind={locationConsent.reopen}
+        />
       )}
 
       {(showPicker || (!cityLoading && !city)) && (

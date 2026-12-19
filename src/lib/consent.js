@@ -20,6 +20,7 @@ export const CONSENT_TYPES = {
   MARKETING_EMAIL: 'marketing_email',
   EVENT_REMINDER: 'event_reminder',
   LOCATION_SHARE: 'location_share',
+  CONTACT_REPLY: 'contact_reply',
 };
 
 // Every type the Profile screen lists, in reading order.
@@ -31,6 +32,7 @@ export const ALL_CONSENT_TYPES = [
   CONSENT_TYPES.RESUME_AI,
   CONSENT_TYPES.JOB_TRACKER,
   CONSENT_TYPES.LOCATION_SHARE,
+  CONSENT_TYPES.CONTACT_REPLY,
   CONSENT_TYPES.MARKETING_EMAIL,
   CONSENT_TYPES.EVENT_REMINDER,
 ];

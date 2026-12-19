@@ -160,7 +160,7 @@ export default function SupportUs() {
               {subscribed
                 ? 'You are on the list.'
                 : marketing.declined
-                  ? t('consent.declineMarketing')
+                  ? t('consent.optionalDecline')
                   : t('consent.marketingHint')}{' '}
               <Link to="/unsubscribe" className="underline underline-offset-2 hover:text-primary">Unsubscribe</Link>
             </p>

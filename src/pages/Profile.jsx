@@ -21,6 +21,14 @@ import { PROVINCES, PROVINCE_CITIES } from '@/data/canadaLocations';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
 import LanguageSwitcher from '@/components/i18n/LanguageSwitcher';
 import PrivacyConsent from '@/components/profile/PrivacyConsent';
+import ConsentNotice from '@/components/consent/ConsentNotice';
+import ConsentChoice from '@/components/consent/ConsentChoice';
+import ConsentGate from '@/components/consent/ConsentGate';
+import BlockedPanel from '@/components/consent/BlockedPanel';
+import SensitiveNote from '@/components/consent/SensitiveNote';
+import NeverShareNote from '@/components/consent/NeverShareNote';
+import { useConsent } from '@/hooks/useConsent';
+import { CONSENT_TYPES } from '@/lib/consent';
 
 const IMMIGRATION_STATUSES = [
   { value: 'permanent_resident', label: 'Permanent Resident' },
@@ -70,6 +78,8 @@ export default function Profile() {
 
   const { requireAuth } = useAuth();
   const { t, lang } = useLanguage();
+  // Personal details are gated by the same answer given on onboarding.
+  const profileConsent = useConsent(CONSENT_TYPES.ONBOARDING_PROFILE, '/profile');
 
   const { data: user } = useQuery({
     queryKey: ['currentUser'],
@@ -235,6 +245,19 @@ export default function Profile() {
       )}
 
       <div className="space-y-6">
+        {profileConsent.declined && (
+          <BlockedPanel message={t('consent.declineOnboarding')} onChangeMind={profileConsent.reopen} />
+        )}
+        {profileConsent.pending && (
+          <ConsentNotice
+            title={t('consent.onboardingTitle')}
+            body={t('consent.onboardingBody')}
+            actions={<ConsentChoice onAccept={profileConsent.accept} onDecline={profileConsent.decline} />}
+          />
+        )}
+        <NeverShareNote />
+        <SensitiveNote>{t('consent.sensitiveStatus')}</SensitiveNote>
+        <ConsentGate accepted={profileConsent.granted}>
         {/* Location */}
         <div className="bg-card rounded-2xl border border-border/50 p-6">
           <h3 className="font-heading font-bold text-base mb-4 flex items-center gap-2">
@@ -337,11 +360,12 @@ export default function Profile() {
           </div>
         </div>
 
+        </ConsentGate>
         {/* Actions */}
         <div className="flex gap-3">
           <Button
             onClick={handleSave}
-            disabled={saving}
+            disabled={saving || !profileConsent.granted}
             className={cn(
               "flex-1 rounded-xl gap-2 bg-primary hover:bg-primary/90 relative overflow-hidden transition-all duration-300 active:scale-95",
               saving ? "saving-shimmer saving-pulse scale-[0.97]" : saved ? "bg-emerald-600 hover:bg-emerald-600" : ""

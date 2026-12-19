@@ -11,7 +11,8 @@ import { Label } from '@/components/ui/label';
 import { Mail, Lock, Loader2, AlertCircle, ArrowLeft } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
 import ConsentCheckbox from '@/components/consent/ConsentCheckbox';
-import { CONSENT_TYPES, logConsent, queueConsent } from '@/lib/consent';
+import BlockedPanel from '@/components/consent/BlockedPanel';
+import { CONSENT_TYPES, CONSENT_STATUS, answerConsent, logConsent, queueConsent } from '@/lib/consent';
 
 export default function Register() {
   // Carried through register → OTP → redirect, so the MCP OAuth consent round-trip completes
@@ -26,17 +27,23 @@ export default function Register() {
   const [stage, setStage] = useState('details'); // details | otp
   const [resendCooldown, setResendCooldown] = useState(0);
   const [agreed, setAgreed] = useState(false);
+  const [declined, setDeclined] = useState(false);
   const { t } = useLanguage();
   const navigate = useNavigate();
 
-  // Declining is a real answer, not a dead end: browsing works without an account.
-  const handleDecline = () => {
+  // Declining ends the flow: what was typed is wiped and the form is closed.
+  const handleDecline = async () => {
     try {
       localStorage.setItem('settlesmart.termsDeclined', '1');
     } catch (_error) {
       // Private mode: the home page still explains it.
     }
-    navigate('/');
+    setEmail('');
+    setPassword('');
+    setConfirm('');
+    setAgreed(false);
+    setDeclined(true);
+    await answerConsent(CONSENT_TYPES.ACCOUNT_TERMS, CONSENT_STATUS.DECLINED, '/register');
   };
 
   const handleDetails = async (e) => {
@@ -145,7 +152,12 @@ export default function Register() {
             </div>
           )}
 
-          {stage === 'details' ? (
+          {declined ? (
+            <BlockedPanel
+              onChangeMind={() => setDeclined(false)}
+              onBack={() => navigate('/')}
+            />
+          ) : stage === 'details' ? (
             <>
               <ConsentCheckbox
                 id="account-consent"

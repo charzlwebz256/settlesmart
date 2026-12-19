@@ -3,6 +3,9 @@ import { base44 } from '@/api/base44Client';
 import { Button } from '@/components/ui/button';
 import { Loader2, Plus, Trash2, Sparkles, ChevronDown, ChevronUp, Info } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useLanguage } from '@/lib/i18n/LanguageProvider';
+import SensitiveNote from '@/components/consent/SensitiveNote';
+import NeverShareNote from '@/components/consent/NeverShareNote';
 
 const FORMATS = [
   { id: 'reverse_chronological', label: 'Reverse-Chronological', desc: 'Best for most job seekers. Lists recent experience first.' },
@@ -19,6 +22,7 @@ const emptyCert = () => ({ name: '', issuer: '', year: '' });
 const emptyVolunteer = () => ({ role: '', org: '', period: '', description: '' });
 
 export default function ResumeForm({ onSave, aiAllowed = true }) {
+  const { t } = useLanguage();
   const [format, setFormat] = useState('reverse_chronological');
   const [tone, setTone] = useState('Professional');
   const [lang, setLang] = useState('en');
@@ -98,6 +102,7 @@ export default function ResumeForm({ onSave, aiAllowed = true }) {
 
   return (
     <div className="space-y-3">
+      <NeverShareNote />
       {/* Format & Tone */}
       <div className="bg-card border border-border/50 rounded-xl p-4 space-y-4">
         <p className="font-semibold text-sm">⚙️ Resume Settings</p>
@@ -178,6 +183,9 @@ export default function ResumeForm({ onSave, aiAllowed = true }) {
             <div className="sm:col-span-2 bg-blue-500/5 border border-blue-500/20 rounded-lg px-3 py-2 flex items-start gap-2">
               <Info className="w-3.5 h-3.5 text-blue-600 flex-shrink-0 mt-0.5" />
               <p className="text-[11px] text-blue-700 dark:text-blue-300">Canadian standard: Do NOT include photo, age, gender, marital status, or SIN number on your resume.</p>
+            </div>
+            <div className="sm:col-span-2">
+              <SensitiveNote>{t('consent.sensitiveResume')}</SensitiveNote>
             </div>
           </div>
         )}

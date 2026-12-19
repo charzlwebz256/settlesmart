@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FileText, ArrowLeft, Trash2 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -12,6 +12,8 @@ import ResumePreview from '@/components/resume/ResumePreview';
 import CoverLetterGenerator from '@/components/resume/CoverLetterGenerator';
 import ConsentNotice from '@/components/consent/ConsentNotice';
 import ConsentChoice from '@/components/consent/ConsentChoice';
+import ConsentGate from '@/components/consent/ConsentGate';
+import BlockedPanel from '@/components/consent/BlockedPanel';
 import { useConsent } from '@/hooks/useConsent';
 import { CONSENT_TYPES } from '@/lib/consent';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
@@ -26,6 +28,7 @@ const STORE_KEY = 'settlesmart.resume';
 
 export default function ResumeBuilder() {
   const { t } = useLanguage();
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('build');
   const [resumeData, setResumeData] = useState(null);
   const [deleted, setDeleted] = useState(false);
@@ -49,7 +52,9 @@ export default function ResumeBuilder() {
       if (storage.granted) {
         if (resumeData) localStorage.setItem(STORE_KEY, JSON.stringify(resumeData));
       } else if (storage.declined) {
+        // A decline wipes the draft and everything typed into the form.
         localStorage.removeItem(STORE_KEY);
+        setResumeData(null);
       }
     } catch (_error) {
       // Private mode: the resume simply stays in this session.
@@ -117,30 +122,40 @@ export default function ResumeBuilder() {
       )}
 
       {/* Two separate answers: saving, and the optional AI writing help */}
-      {!storage.loading && !storage.granted && (
+      {storage.declined && (
+        <BlockedPanel
+          className="mb-3"
+          message={t('consent.declineResumeStore')}
+          onChangeMind={storage.reopen}
+          onBack={() => navigate('/jobs')}
+        />
+      )}
+
+      {!storage.loading && storage.pending && (
         <ConsentNotice
           title={t('consent.storageTitle')}
           body={t('consent.storageBody')}
           className="mb-3"
           actions={<ConsentChoice onAccept={storage.accept} onDecline={storage.decline} />}
-        >
-          {storage.declined && (
-            <p className="text-[11px] leading-relaxed text-muted-foreground">{t('consent.declineResumeStore')}</p>
-          )}
-        </ConsentNotice>
+        />
       )}
 
-      {!ai.loading && !ai.granted && (
+      {ai.declined && (
+        <BlockedPanel
+          optional
+          className="mb-3"
+          message={t('consent.declineResumeAi')}
+          onChangeMind={ai.reopen}
+        />
+      )}
+
+      {!ai.loading && ai.pending && (
         <ConsentNotice
           title={t('consent.aiTitle')}
           body={t('consent.aiBody')}
           className="mb-3"
           actions={<ConsentChoice onAccept={ai.accept} onDecline={ai.decline} />}
-        >
-          {ai.declined && (
-            <p className="text-[11px] leading-relaxed text-muted-foreground">{t('consent.declineResumeAi')}</p>
-          )}
-        </ConsentNotice>
+        />
       )}
 
       {/* Canadian Standard Notice */}
@@ -151,6 +166,9 @@ export default function ResumeBuilder() {
         </div>
       </div>
 
+      {/* Nothing can be typed or uploaded until saving is answered */}
+      {!storage.declined && (
+      <>
       {/* Tabs */}
       <div className="flex gap-1.5 mb-6 overflow-x-auto pb-1">
         {TABS.map(tab => (
@@ -170,13 +188,21 @@ export default function ResumeBuilder() {
 
       {/* Tab Content */}
       {activeTab === 'build' && (
-        <ResumeForm aiAllowed={ai.granted} onSave={(data) => { setResumeData(data); setActiveTab('preview'); }} />
+        <ConsentGate accepted={storage.granted}>
+          <ResumeForm
+            key={storage.granted ? 'ready' : 'locked'}
+            aiAllowed={ai.granted}
+            onSave={(data) => { setResumeData(data); setActiveTab('preview'); }}
+          />
+        </ConsentGate>
       )}
       {activeTab === 'preview' && (
         <ResumePreview resumeData={resumeData} onEdit={() => setActiveTab('build')} />
       )}
       {activeTab === 'cover' && (
         <CoverLetterGenerator resumeData={resumeData} aiAllowed={ai.granted} />
+      )}
+      </>
       )}
     </div>
   );

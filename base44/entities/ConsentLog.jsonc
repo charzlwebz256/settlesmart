@@ -18,6 +18,7 @@
         "marketing_email",
         "event_reminder",
         "location_share",
+        "contact_reply",
         "resume_processing"
       ],
       "enumColors": [
@@ -29,6 +30,7 @@
         "pink",
         "gray",
         "red",
+        "blue",
         "blue",
         "gray"
       ],

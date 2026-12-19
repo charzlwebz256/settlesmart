@@ -8,6 +8,7 @@ import { NEXA_PORTRAIT } from '@/data/nexaPortrait';
 import { cn } from '@/lib/utils';
 import ConsentNotice from '@/components/consent/ConsentNotice';
 import ConsentChoice from '@/components/consent/ConsentChoice';
+import BlockedPanel from '@/components/consent/BlockedPanel';
 import { useConsent } from '@/hooks/useConsent';
 import { CONSENT_TYPES } from '@/lib/consent';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
@@ -106,6 +107,8 @@ export default function NewcomerChatWidget({ userCity, userProvince }) {
             <div className="max-h-[70vh] overflow-y-auto p-3">
               {nexaConsent.loading ? (
                 <div className="h-28 animate-pulse rounded-xl border border-border/50 bg-muted/30" />
+              ) : nexaConsent.declined ? (
+                <BlockedPanel onChangeMind={nexaConsent.reopen} />
               ) : !nexaConsent.granted ? (
                 <ConsentNotice
                   title={t('consent.nexaTitle')}

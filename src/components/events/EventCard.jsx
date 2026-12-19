@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { Calendar, Clock, MapPin, Globe, Bookmark, BookmarkCheck, ExternalLink, Users, Bell, BellRing } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -9,6 +8,7 @@ import EventCalendarActions from '@/components/events/EventCalendarActions';
 import EventDetailDialog from '@/components/events/EventDetailDialog';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
 import ConsentChoice from '@/components/consent/ConsentChoice';
+import BlockedPanel from '@/components/consent/BlockedPanel';
 
 const categoryConfig = {
   workshop: { color: 'bg-blue-500/10 text-blue-600', label: 'Workshop' },
@@ -114,10 +114,11 @@ export default function EventCard({ event, saved, onSave, onSetReminder, reminde
           {reminderConsent.pending ? (
             <ConsentChoice className="mt-2" onAccept={reminderConsent.accept} onDecline={reminderConsent.decline} />
           ) : (
-            <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
-              {t('consent.declineReminder')}{' '}
-              <Link to="/profile" className="font-semibold text-primary hover:underline">{t('consent.manageInProfile')}</Link>
-            </p>
+            <BlockedPanel
+              optional
+              className="mt-2 p-3"
+              onChangeMind={reminderConsent.reopen}
+            />
           )}
         </div>
       )}

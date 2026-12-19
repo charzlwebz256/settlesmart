@@ -4,8 +4,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Mail, MessageSquare, Send, CheckCircle2, Loader2, MapPin, Phone } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import ConsentChoice from '@/components/consent/ConsentChoice';
+import ConsentNotice from '@/components/consent/ConsentNotice';
+import ConsentGate from '@/components/consent/ConsentGate';
+import BlockedPanel from '@/components/consent/BlockedPanel';
+import SensitiveNote from '@/components/consent/SensitiveNote';
+import NeverShareNote from '@/components/consent/NeverShareNote';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
 import { useConsent } from '@/hooks/useConsent';
 import { CONSENT_TYPES } from '@/lib/consent';
@@ -16,11 +21,21 @@ export default function Contact() {
   const [sent, setSent] = useState(false);
   const [error, setError] = useState('');
   const { t } = useLanguage();
-  // Optional and separate from sending the message; a decline is remembered.
+  const navigate = useNavigate();
+  // Your details are needed to reply; the update list is a separate, optional choice.
+  const reply = useConsent(CONSENT_TYPES.CONTACT_REPLY, '/contact');
   const marketing = useConsent(CONSENT_TYPES.MARKETING_EMAIL, '/contact');
+
+  // Declining wipes the message already typed; nothing is kept.
+  const declineReply = async () => {
+    await reply.decline();
+    setForm({ name: '', email: '', message: '' });
+    setError('');
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!reply.granted) return;
     if (!form.name || !form.email || !form.message) return;
     setSending(true);
     setError('');
@@ -136,7 +151,23 @@ export default function Contact() {
                   Send Another
                 </Button>
               </div>
+            ) : reply.declined ? (
+              <BlockedPanel
+                message={t('consent.declineContact')}
+                onChangeMind={reply.reopen}
+                onBack={() => navigate('/')}
+              />
             ) : (
+              <>
+                {!reply.granted && (
+                  <ConsentNotice
+                    className="mb-4"
+                    title={t('consent.replyTitle')}
+                    body={t('consent.replyBody')}
+                    actions={<ConsentChoice onAccept={reply.accept} onDecline={declineReply} />}
+                  />
+                )}
+                <ConsentGate accepted={reply.granted}>
               <form onSubmit={handleSubmit} className="space-y-3">
                 <div>
                   <label className="text-xs font-medium text-muted-foreground mb-1 block">Your Name</label>
@@ -158,6 +189,7 @@ export default function Contact() {
                     required
                     className="rounded-xl"
                   />
+                  <SensitiveNote>{t('consent.sensitiveContact')}</SensitiveNote>
                 </div>
                 <div>
                   <label className="text-xs font-medium text-muted-foreground mb-1 block">Message</label>
@@ -174,20 +206,23 @@ export default function Contact() {
                   <p className="text-xs font-medium text-foreground">{t('consent.marketingOptIn')}</p>
                   <ConsentChoice className="mt-2" onAccept={marketing.accept} onDecline={marketing.decline} />
                   <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-                    {marketing.declined ? t('consent.declineMarketing') : t('consent.marketingHint')}{' '}
+                    {marketing.declined ? t('consent.optionalDecline') : t('consent.marketingHint')}{' '}
                     <Link to="/unsubscribe" className="underline underline-offset-2 hover:text-primary">Unsubscribe</Link>
                   </p>
                 </div>
+                <NeverShareNote />
                 {error && <p className="text-xs text-destructive">{error}</p>}
                 <Button
                   type="submit"
-                  disabled={sending}
+                  disabled={sending || !reply.granted}
                   className="w-full rounded-xl gap-2 bg-primary hover:bg-primary/90"
                 >
                   {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                   {sending ? 'Sending...' : 'Send Message'}
                 </Button>
               </form>
+                </ConsentGate>
+              </>
             )}
           </div>
         </div>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { base44 } from '@/api/base44Client';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Sparkles, MapPin, ChevronRight, Pencil, MessageCircle, Mic, Keyboard, Volume2, ShieldCheck } from 'lucide-react';
 import NexaQuickStart from '@/components/assistant/NexaQuickStart';
 import StartingPoints from '@/components/assistant/StartingPoints';
@@ -13,6 +13,8 @@ import { useLocation_ } from '@/lib/LocationContext';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
 import ConsentNotice from '@/components/consent/ConsentNotice';
 import ConsentChoice from '@/components/consent/ConsentChoice';
+import BlockedPanel from '@/components/consent/BlockedPanel';
+import NeverShareNote from '@/components/consent/NeverShareNote';
 import { useConsent } from '@/hooks/useConsent';
 import { CONSENT_TYPES } from '@/lib/consent';
 
@@ -33,6 +35,7 @@ export default function Assistant() {
   const [guest, setGuest] = useState(null);
   const [mode, setMode] = useState('talk');
   const [noticeOpen, setNoticeOpen] = useState(false);
+  const navigate = useNavigate();
   const nexaConsent = useConsent(CONSENT_TYPES.NEXA_AI, '/assistant');
 
   const useChat = (withVoice) => setMode(withVoice ? 'voice' : 'type');
@@ -140,7 +143,9 @@ export default function Assistant() {
               {t('consent.dismiss')}
             </button>
           }
-        />
+        >
+          <NeverShareNote />
+        </ConsentNotice>
       )}
 
       <div className="mb-4 inline-flex rounded-xl border border-border/50 bg-card p-1">
@@ -187,22 +192,19 @@ export default function Assistant() {
 
       {nexaConsent.loading ? (
         <div className="h-40 animate-pulse rounded-2xl border border-border/50 bg-muted/30" />
+      ) : nexaConsent.declined ? (
+        <BlockedPanel
+          message={t('consent.declineNexa')}
+          onChangeMind={nexaConsent.reopen}
+          onBack={() => navigate('/')}
+        />
       ) : !nexaConsent.granted ? (
         <ConsentNotice
           title={t('consent.nexaTitle')}
           body={t('consent.nexaBody')}
           actions={<ConsentChoice onAccept={() => nexaConsent.accept()} onDecline={() => nexaConsent.decline()} />}
         >
-          {nexaConsent.declined && (
-            <div className="space-y-2">
-              <p className="text-[11px] leading-relaxed text-muted-foreground">{t('consent.declineNexa')}</p>
-              <div className="flex flex-wrap gap-3 text-[11px] font-semibold text-primary">
-                <Link to="/faq" className="hover:underline">{t('consent.faq')}</Link>
-                <Link to="/contact" className="hover:underline">{t('consent.contact')}</Link>
-                <Link to="/profile" className="hover:underline">{t('consent.manageInProfile')}</Link>
-              </div>
-            </div>
-          )}
+          <NeverShareNote />
         </ConsentNotice>
       ) : mode === 'talk' ? (
       <div className="grid grid-cols-1 gap-5 md:grid-cols-[minmax(0,20rem)_1fr] md:items-start">
