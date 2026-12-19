@@ -161,10 +161,23 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     locating,
     confirmed: locationConfirmed,
     requestOnce,
+    start: startWatch,
+    stop: stopWatch,
   } = useDeviceLocation({ autoStart: locationConsent.granted && autoLocate });
 
   // Refused, blocked or unavailable: the planner still works, from the saved city.
   const locationUnavailable = locationConsent.declined || Boolean(locationError);
+
+  // Following a journey watches the position continuously, and the watch is
+  // released when the journey ends, so nothing keeps reading GPS in the
+  // background afterwards.
+  useEffect(() => {
+    if (!tracking || !locationConsent.granted) return undefined;
+    startWatch();
+    return () => {
+      if (!autoLocate) stopWatch();
+    };
+  }, [tracking, locationConsent.granted, autoLocate, startWatch, stopWatch]);
 
   // The compass is what makes the direction arrow point the right way while standing still.
   const compass = useDeviceOrientation();
@@ -598,9 +611,10 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
             vehicles: live.vehicles,
             feedAt: live.fetchedAt,
             passenger: position,
+            fixAt: lastFixAt,
           })
         : null,
-    [tracking, journey.options, journeyIndex, live.vehicles, live.fetchedAt, position?.lat, position?.lng]
+    [tracking, journey.options, journeyIndex, live.vehicles, live.fetchedAt, position?.lat, position?.lng, lastFixAt, clock]
   );
 
   // The rider's bus is always drawn, even when it is further out than the radius.
@@ -640,11 +654,13 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   );
   const arrived = Boolean(navigating && guidance?.arrived);
 
+  // A slow tick keeps time-based readings (a dropped GPS fix) honest while
+  // guiding or following, with no request of any kind.
   useEffect(() => {
-    if (!navigating) return undefined;
+    if (!navigating && !tracking) return undefined;
     const id = setInterval(() => setClock(Date.now()), 15000);
     return () => clearInterval(id);
-  }, [navigating]);
+  }, [navigating, tracking]);
 
   // Read each new instruction aloud once, the way a navigation app does.
   useEffect(() => {
@@ -744,6 +760,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
             tracking={tracked}
             address={myAddress}
             accuracy={accuracy}
+            feedUnavailable={live.unavailable}
             onStop={() => {
               setTracking(false);
               setDismissedAlert(null);
@@ -887,6 +904,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
           locating={locating}
           navigating={navigating}
           tracking={tracking}
+          followBusKey={tracked?.vehicle ? busKey(tracked.vehicle) : null}
         />
         {isEdmonton && nearCenter && !locationConsent.pending && (
           <BusRadiusControl
@@ -1037,6 +1055,8 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
           started={tracking}
           saved={journeySaved}
           onStart={() => {
+            // One fresh reading as the journey starts, instead of polling faster.
+            live.refresh?.();
             setTracking(true);
             setDismissedAlert(null);
           }}

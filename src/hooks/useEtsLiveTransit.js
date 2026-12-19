@@ -74,5 +74,7 @@ export default function useEtsLiveTransit(enabled) {
     };
   }, [enabled, load]);
 
-  return state;
+  // The same call is exposed so a screen can ask for one fresh reading at a
+  // moment that matters (a journey starting) instead of polling faster.
+  return { ...state, refresh: load };
 }

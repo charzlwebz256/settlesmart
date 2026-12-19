@@ -10,8 +10,11 @@ const AT_STOP_M = 150;
 const BUS_NEAR_STOP_M = 500;
 // The rider is on the bus when they are with it.
 const WITH_BUS_M = 200;
+// A rider fix older than this means GPS has dropped out: the last position stays
+// on screen, but nothing is claimed from it.
+const FIX_STALE_MS = 25000;
 
-export function trackingState({ option, vehicles, feedAt, passenger }) {
+export function trackingState({ option, vehicles, feedAt, passenger, fixAt }) {
   const legs = Array.isArray(option?.legs) ? option.legs : [];
   const board = legs.find((leg) => leg.kind === 'board');
   const ride = legs.find((leg) => leg.kind === 'ride');
@@ -31,6 +34,10 @@ export function trackingState({ option, vehicles, feedAt, passenger }) {
   const busToBoard = vehicle && board.stop
     ? distanceMeters({ lat: vehicle.latitude, lng: vehicle.longitude }, board.stop)
     : null;
+
+  // An interrupted signal is a state of its own: the journey is still followed,
+  // but the rider's own position is no longer known.
+  const gpsStale = Boolean(fixAt && Date.now() - fixAt > FIX_STALE_MS);
 
   // On the bus means: the bus has pulled out of the boarding stop and the rider
   // is travelling with it.
@@ -65,9 +72,26 @@ export function trackingState({ option, vehicles, feedAt, passenger }) {
     };
   }
 
+  // An alert built on a position that is no longer known would be wrong.
+  if (gpsStale) alert = null;
+
   const progress = stops.length > 1 && state.live
     ? Math.max(0, Math.min(100, (state.position / (stops.length - 1)) * 100))
     : 0;
 
-  return { board, ride, vehicle, state, alight, lastWalk, toBoard, toBus, busToBoard, phase, alert, progress };
+  return {
+    board,
+    ride,
+    vehicle,
+    state,
+    alight,
+    lastWalk,
+    toBoard,
+    toBus,
+    busToBoard,
+    phase,
+    alert,
+    progress,
+    gpsStale,
+  };
 }

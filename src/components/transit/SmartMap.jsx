@@ -146,6 +146,7 @@ export default function SmartMap({
   locating,
   navigating,
   tracking,
+  followBusKey,
   needsCompass,
   onEnableCompass,
 }) {
@@ -172,6 +173,12 @@ export default function SmartMap({
   const [mapType, setMapType] = useState('roadmap');
   const [centred, setCentred] = useState(false);
   const [follow, setFollow] = useState(false);
+  // Read inside the bus frame loop, so following keeps working without a render.
+  const followRef = useRef(false);
+  const followBusRef = useRef(null);
+  const lastPanAt = useRef(0);
+  followRef.current = follow;
+  followBusRef.current = followBusKey || null;
   const [attempt, setAttempt] = useState(0);
   const autoRetried = useRef(false);
 
@@ -440,6 +447,18 @@ export default function SmartMap({
       if (progress < 1) moving = true;
       else entry.path = null;
     });
+
+    // Following a journey keeps the bus the rider is on in the middle of the
+    // map, moving with it. A pan is a few times a second, not every frame, so a
+    // finger on the map still wins.
+    const followKey = followBusRef.current;
+    if (followRef.current && followKey && mapRef.current && now - lastPanAt.current > 220) {
+      const marker = busMarkers.current.get(followKey);
+      if (marker) {
+        lastPanAt.current = now;
+        mapRef.current.panTo(marker.getPosition());
+      }
+    }
 
     if (moving) busFrame.current = requestAnimationFrame(busTick);
   };
@@ -712,21 +731,25 @@ export default function SmartMap({
     }
   }, [navigating]);
 
-  // Following a journey keeps the rider in view from the moment tracking starts.
+  // Following a journey keeps the rider's bus in view, or the rider when their
+  // bus is not reporting.
   useEffect(() => {
     if (!ready || !mapRef.current || !tracking) return;
     setFollow(true);
-    if (userPosition) {
-      mapRef.current.setCenter(userPosition);
-      mapRef.current.setZoom(zoomForAccuracy(accuracy));
-    }
-  }, [tracking]);
+    const marker = followBusKey ? busMarkers.current.get(followBusKey) : null;
+    const anchor = marker ? marker.getPosition() : userPosition;
+    if (!anchor) return;
+    mapRef.current.panTo(anchor);
+    if (!marker) mapRef.current.setZoom(zoomForAccuracy(accuracy));
+  }, [tracking, followBusKey]);
 
   // Follow me: the map keeps the rider in view as they move along the journey.
+  // While their bus is the thing being followed, the frame loop does the panning.
   useEffect(() => {
     if (!ready || !follow || !userPosition || !mapRef.current) return;
+    if (followBusKey) return;
     mapRef.current.panTo(userPosition);
-  }, [ready, follow, userPosition?.lat, userPosition?.lng]);
+  }, [ready, follow, userPosition?.lat, userPosition?.lng, followBusKey]);
 
   // Recentring falls back to the saved start point when there is no live fix.
   const recentre = () => {

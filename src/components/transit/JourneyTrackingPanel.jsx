@@ -15,7 +15,7 @@ function metresAway(metres) {
 }
 
 // Where the rider is in their journey, updated as they and their bus move.
-export default function JourneyTrackingPanel({ tracking, address, accuracy, onStop }) {
+export default function JourneyTrackingPanel({ tracking, address, accuracy, feedUnavailable, onStop }) {
   if (!tracking) return null;
   const { phase, board, ride, state, alight, toBoard, busToBoard } = tracking;
   const { icon: Icon, accent } = PHASES[phase] || PHASES['to-stop'];
@@ -81,10 +81,18 @@ export default function JourneyTrackingPanel({ tracking, address, accuracy, onSt
       <p className="mt-2 flex items-center gap-1 text-[10px] text-muted-foreground">
         <MapPin className="h-2.5 w-2.5 flex-shrink-0" />
         <span className="truncate">
-          {address || 'Finding your location…'}
-          {Number.isFinite(accuracy) ? ` · ±${Math.round(accuracy)} m` : ''}
+          {tracking.gpsStale
+            ? 'Waiting for your GPS signal…'
+            : address || 'Finding your location…'}
+          {!tracking.gpsStale && Number.isFinite(accuracy) ? ` · ±${Math.round(accuracy)} m` : ''}
         </span>
       </p>
+
+      {!state.live && feedUnavailable && (
+        <p className="mt-1 text-[10px] text-muted-foreground">
+          Live bus positions are offline right now. Times below are the timetable.
+        </p>
+      )}
     </section>
   );
 }
