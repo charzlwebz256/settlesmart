@@ -57,6 +57,7 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
+import Mfa from './pages/Mfa';
 import OAuthConsent from './pages/OAuthConsent';
 import Unsubscribe from './pages/Unsubscribe';
 import ProtectedSignInPrompt from '@/components/ProtectedSignInPrompt';
@@ -92,6 +93,7 @@ const AuthenticatedApp = () => {
       <Route path="/register" element={<Register />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
+      <Route path="/mfa" element={<Mfa />} />
       {/* MCP OAuth consent, must stay outside any auth guard */}
       <Route path="/oauth/consent" element={<OAuthConsent />} />
       {/* Email unsubscribe link target: public, signed out, outside the app nav */}

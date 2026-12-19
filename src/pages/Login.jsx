@@ -1,27 +1,37 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { base44 } from '@/api/base44Client';
+import { Link } from 'react-router-dom';
 import { safeReturnTo } from '@/lib/authReturnTo';
+import { loginWithMfa } from '@/lib/authMfa';
+import { signInWithProvider } from '@/lib/authMfaFlow';
+import MfaFlow from '@/components/MfaFlow';
+import { MfaScreen } from '@/components/MfaParts';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Mail, Lock, Loader2, AlertCircle } from 'lucide-react';
 
 export default function Login() {
-  const navigate = useNavigate();
   // Preserves the MCP OAuth consent round-trip (and any other returnTo flow)
   const fromUrl = safeReturnTo();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [challenge, setChallenge] = useState(null);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setLoading(true);
     try {
-      await base44.auth.loginViaEmailPassword(email, password);
+      const result = await loginWithMfa(email, password);
+      // An app that requires two-factor authentication answers with a challenge
+      // instead of a session, so the second step runs right here.
+      if (result?.mfa_required) {
+        setChallenge(result);
+        setLoading(false);
+        return;
+      }
       window.location.href = fromUrl;
     } catch (err) {
       setError(err.message || 'Unable to log in. Please check your credentials.');
@@ -33,12 +43,20 @@ export default function Login() {
     setError('');
     setLoading(true);
     try {
-      await base44.auth.loginWithProvider('google', fromUrl);
+      await signInWithProvider('google', fromUrl);
     } catch (err) {
       setError(err.message || 'Google sign-in failed.');
       setLoading(false);
     }
   };
+
+  if (challenge) {
+    return (
+      <MfaScreen>
+        <MfaFlow challenge={challenge} returnTo={fromUrl} />
+      </MfaScreen>
+    );
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background px-4 py-10">

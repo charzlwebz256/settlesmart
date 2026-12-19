@@ -1,16 +1,19 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
 import { safeReturnTo } from '@/lib/authReturnTo';
+import { signInWithProvider } from '@/lib/authMfaFlow';
+import MfaFlow from '@/components/MfaFlow';
+import { MfaScreen } from '@/components/MfaParts';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Mail, Lock, Loader2, AlertCircle, ArrowLeft } from 'lucide-react';
 
 export default function Register() {
-  const navigate = useNavigate();
   // Carried through register → OTP → redirect, so the MCP OAuth consent round-trip completes
   const fromUrl = safeReturnTo();
+  const [challenge, setChallenge] = useState(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -43,6 +46,12 @@ export default function Register() {
     setLoading(true);
     try {
       const res = await base44.auth.verifyOtp({ email, otpCode: otp });
+      // A verified account on an app that requires two-factor authentication gets
+      // a challenge here, and the second step runs on this page.
+      if (res?.mfa_required) {
+        setChallenge(res);
+        return;
+      }
       if (res?.access_token) base44.auth.setToken(res.access_token);
       window.location.href = fromUrl;
     } catch (err) {
@@ -72,12 +81,20 @@ export default function Register() {
     setError('');
     setLoading(true);
     try {
-      await base44.auth.loginWithProvider('google', fromUrl);
+      await signInWithProvider('google', fromUrl);
     } catch (err) {
       setError(err.message || 'Google sign-in failed.');
       setLoading(false);
     }
   };
+
+  if (challenge) {
+    return (
+      <MfaScreen>
+        <MfaFlow challenge={challenge} returnTo={fromUrl} />
+      </MfaScreen>
+    );
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background px-4 py-10">
