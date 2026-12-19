@@ -33,6 +33,7 @@ import JourneyOverview from '@/components/transit/JourneyOverview';
 import JourneyBottomBar from '@/components/transit/JourneyBottomBar';
 import JourneyTrackingPanel from '@/components/transit/JourneyTrackingPanel';
 import JourneyAlert from '@/components/transit/JourneyAlert';
+import JourneyMapRail from '@/components/transit/JourneyMapRail';
 import { trackingState } from '@/lib/journeyTracking';
 import StartPointSheet from '@/components/transit/StartPointSheet';
 import JourneyTimeSheet from '@/components/transit/JourneyTimeSheet';
@@ -136,6 +137,8 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   const [tracking, setTracking] = useState(false);
   const [dismissedAlert, setDismissedAlert] = useState(null);
   const [journeySaved, setJourneySaved] = useState(false);
+  // The bus route drawn over the map, hidden on request until the next journey.
+  const [railOpen, setRailOpen] = useState(true);
 
   // When the journey runs: leave now, leave at a time, arrive by one, or the
   // last departures of the evening. All of it in Edmonton's clock.
@@ -506,6 +509,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     setJourneySaved(false);
     setTracking(false);
     setDismissedAlert(null);
+    setRailOpen(true);
     try {
       const { data } = await base44.functions.invoke('etsLiveTransit', {
         action: 'journey',
@@ -559,6 +563,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     setJourneySaved(false);
     setTracking(false);
     setDismissedAlert(null);
+    setRailOpen(true);
   };
 
   const saveCurrentJourney = () => {
@@ -822,6 +827,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
                             setJourneyIndex(index);
                             setJourneySaved(false);
                             setDismissedAlert(null);
+                            setRailOpen(true);
                           }}
                           className="flex w-full items-center justify-between gap-2 rounded-lg px-1 py-1 text-left text-[11px] transition-colors hover:bg-muted"
                         >
@@ -906,6 +912,18 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
           tracking={tracking}
           followBusKey={tracked?.vehicle ? busKey(tracked.vehicle) : null}
         />
+        {railOpen && journey.options[journeyIndex] && (
+          <JourneyMapRail
+            option={journey.options[journeyIndex]}
+            vehicles={live.vehicles}
+            feedAt={live.fetchedAt}
+            onClose={() => setRailOpen(false)}
+            onSelectStop={(stop) => {
+              if (!Number.isFinite(stop?.lat) || !Number.isFinite(stop?.lng)) return;
+              setMapFocus({ lat: stop.lat, lng: stop.lng, zoom: 17, id: Date.now() });
+            }}
+          />
+        )}
         {isEdmonton && nearCenter && !locationConsent.pending && (
           <BusRadiusControl
             value={busRadius}
