@@ -12,10 +12,11 @@ export default function useStartPoint() {
   useEffect(() => {
     if (start) return undefined;
     let alive = true;
-    base44.entities.UserProfile.list()
-      .then((rows) => {
+    // One record is all this needs: the person's own profile.
+    base44.entities.UserProfile.list({ limit: 1 })
+      .then((page) => {
         if (!alive) return;
-        const profile = Array.isArray(rows) ? rows[0] : rows?.items?.[0];
+        const profile = page?.items?.[0];
         if (!profile) return;
         if (!Number.isFinite(profile.home_lat) || !Number.isFinite(profile.home_lng)) return;
         const next = {
@@ -41,8 +42,8 @@ export default function useStartPoint() {
     setStart(next);
     setStartReady(true);
     try {
-      const rows = await base44.entities.UserProfile.list();
-      const profile = Array.isArray(rows) ? rows[0] : rows?.items?.[0];
+      const { items } = await base44.entities.UserProfile.list({ limit: 1 });
+      const profile = items?.[0];
       if (!profile) return;
       await base44.entities.UserProfile.update(profile.id, {
         home_address: next.address || next.name,
