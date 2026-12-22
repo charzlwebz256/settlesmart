@@ -156,12 +156,13 @@ export async function playNexaVoice(text, handlers = {}) {
   try {
     let url = cache.get(cacheKey);
     if (!url) {
-      const result = await base44.integrations.Core.GenerateSpeech({
+      // Speech is generated on the server: the platform refuses it from the page.
+      const { data } = await base44.functions.invoke('nexaSpeech', {
         text: plain,
         voice: VOICE,
         language_code: language,
       });
-      url = result?.url;
+      url = data?.url;
       if (url) cache.set(cacheKey, url);
     }
     if (token !== playToken) return;
