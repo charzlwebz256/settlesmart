@@ -74,8 +74,11 @@ export default function ResourceDetailDialog({ service, open, onOpenChange, save
                       : 'Not yet verified'}
                 </p>
                 <p className="text-[11px] text-muted-foreground">
-                  {trust.checkedLabel}{trust.nextReviewLabel ? ` · ${trust.nextReviewLabel}` : ''}
+                  {trust.lastVerifiedLabel || trust.checkedLabel}
                 </p>
+                {trust.nextReviewLabel && (
+                  <p className="text-[11px] text-muted-foreground">{trust.nextReviewLabel}</p>
+                )}
               </div>
             </div>
 

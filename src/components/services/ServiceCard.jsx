@@ -166,7 +166,8 @@ export default function ServiceCard({ service, onSave, saved, onOpen }) {
             </span>
           </div>
           <p className="text-[10px] text-muted-foreground">
-            {trust.checkedLabel}{trust.nextReviewLabel ? ` · ${trust.nextReviewLabel}` : ''}
+            {trust.lastVerifiedLabel || trust.checkedLabel}
+            {trust.nextReviewLabel ? ` · ${trust.nextReviewLabel}` : ''}
           </p>
         </div>
 

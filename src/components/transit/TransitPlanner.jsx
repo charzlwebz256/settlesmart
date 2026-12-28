@@ -46,7 +46,12 @@ import JourneyTimeSheet from '@/components/transit/JourneyTimeSheet';
 import BusRadiusControl from '@/components/transit/BusRadiusControl';
 import useNearbyBuses, { DEFAULT_BUS_RADIUS } from '@/hooks/useNearbyBuses';
 import useStartPoint from '@/hooks/useStartPoint';
-import { saveJourney } from '@/lib/startPoint';
+import { saveJourney, readSavedJourneys, removeJourney } from '@/lib/startPoint';
+import { departureInstant } from '@/lib/journeyReminderTime';
+import SaveJourneyDialog from '@/components/transit/SaveJourneyDialog';
+import SavedJourneys from '@/components/transit/SavedJourneys';
+import JourneyReminderDialog from '@/components/transit/JourneyReminderDialog';
+import ServiceAlertBanner from '@/components/transit/ServiceAlertBanner';
 import { saveRunningJourney, loadRunningJourney, clearRunningJourney } from '@/lib/runningJourney';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
 import { edmontonNow } from '@/lib/edmontonTime';
@@ -154,6 +159,13 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
   const [journeySaved, setJourneySaved] = useState(false);
   // The bus route drawn over the map, hidden on request until the next journey.
   const [railOpen, setRailOpen] = useState(true);
+  // The commutes this person saved on this device, the naming sheet, and the
+  // journey whose reminder is being set.
+  const [savedJourneys, setSavedJourneys] = useState(() => readSavedJourneys());
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [remindJourney, setRemindJourney] = useState(null);
+  // Alerts the person has closed on the strip, so it stays closed.
+  const [dismissedBanner, setDismissedBanner] = useState([]);
 
   // The routes the chosen journey runs on, so an alert that affects them is
   // brought up once for the person planning the trip.
@@ -168,6 +180,21 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     [journey.options, journeyIndex]
   );
   const serviceAlerts = useServiceAlerts({ alerts: live.alerts, journeyRoutes });
+
+  // The feed's own alert for the route in view, or for the journey being followed,
+  // as a strip at the top, on top of the dialog that already exists.
+  const bannerAlert = useMemo(() => {
+    if (!isEdmonton || !live.alerts?.length || !journeyRoutes.length) return null;
+    const wanted = new Set(journeyRoutes.map(String));
+    return (
+      live.alerts.find((alert) => {
+        if (dismissedBanner.includes(alert.id)) return false;
+        return (alert.routes || []).some(
+          (route) => wanted.has(String(route.id)) || wanted.has(String(route.short))
+        );
+      }) || null
+    );
+  }, [isEdmonton, live.alerts, journeyRoutes, dismissedBanner]);
 
   // When the journey runs: leave now, leave at a time, arrive by one, or the
   // last departures of the evening. All of it in Edmonton's clock.
@@ -546,10 +573,15 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
     setRailOpen(true);
   };
 
-  const saveCurrentJourney = () => {
+  // Saving keeps the trip, its nickname and the departure it was planned for, so a
+  // reminder can be honest about a real bus.
+  const saveCurrentJourney = (nickname) => {
     const option = journey.options[journeyIndex];
     if (!option || !effectiveStart) return;
-    saveJourney({
+    const plannedFor = timeChoice.isNow ? edmontonNow().dateKey : timeChoice.dateKey;
+    const departure = departureInstant(plannedFor, option.depart);
+    const next = saveJourney({
+      nickname,
       from: {
         name: effectiveStart.name,
         address: effectiveStart.address,
@@ -558,11 +590,28 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
       },
       to: endCoords ? { name: endInput, lat: endCoords[0], lng: endCoords[1] } : null,
       depart_at: option.depart_at,
+      depart_at_iso: departure ? departure.toISOString() : null,
+      depart_label: option.depart_at,
       arrive_at: option.arrive_at,
       total_minutes: option.total_minutes,
       saved_at: new Date().toISOString(),
     });
+    setSavedJourneys(next);
     setJourneySaved(true);
+  };
+
+  // One tap on a saved journey plans that same trip again.
+  const openSavedJourney = (saved) => {
+    if (!Number.isFinite(saved?.to?.lat) || !Number.isFinite(saved?.to?.lng)) return;
+    const name = saved.to.name || 'Destination';
+    setToQuery(name);
+    setEndInput(name);
+    setEndCoords([saved.to.lat, saved.to.lng]);
+    planJourneyTo({ name, lat: saved.to.lat, lng: saved.to.lng });
+  };
+
+  const forgetSavedJourney = (saved) => {
+    setSavedJourneys(removeJourney(saved.id));
   };
 
   const pinDistance = useMemo(() => {
@@ -818,6 +867,11 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
       )}
 
       <div className="space-y-2 px-3 pt-2">
+        <ServiceAlertBanner
+          alert={bannerAlert}
+          onDismiss={() => setDismissedBanner((current) => [...current, bannerAlert?.id])}
+          onOpen={serviceAlerts.openDialog}
+        />
         <JourneySearch
           start={effectiveStart}
           startNote={
@@ -845,6 +899,13 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
               ? 'Planned from the City of Edmonton schedule, with live bus positions when a bus is reporting.'
               : 'Journey planning uses the Edmonton schedule. Choose Edmonton above to plan a trip.'
           }
+        />
+
+        <SavedJourneys
+          journeys={savedJourneys}
+          onPick={openSavedJourney}
+          onRemind={setRemindJourney}
+          onRemove={forgetSavedJourney}
         />
 
         {(journey.loading ||
@@ -1116,7 +1177,7 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
           started={tracking}
           saved={journeySaved}
           onStart={startJourney}
-          onSave={saveCurrentJourney}
+          onSave={() => setSaveOpen(true)}
         />
       )}
 
@@ -1165,6 +1226,20 @@ export default function TransitPlanner({ embedded = false, autoLocate = false, r
           setTimeSheet(false);
           planJourneyTo(undefined, next);
         }}
+      />
+
+      <SaveJourneyDialog
+        open={saveOpen}
+        onOpenChange={setSaveOpen}
+        suggestion={endInput || 'My journey'}
+        onSave={saveCurrentJourney}
+      />
+
+      <JourneyReminderDialog
+        open={Boolean(remindJourney)}
+        onOpenChange={(open) => !open && setRemindJourney(null)}
+        journey={remindJourney}
+        onReplan={() => openSavedJourney(remindJourney)}
       />
     </>
   );

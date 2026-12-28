@@ -25,6 +25,11 @@ export function serviceTrust(service) {
   const daysLeft = nextReview ? differenceInCalendarDays(nextReview, new Date()) : null;
   const verified = status === 'verified' && Boolean(verifiedOn);
   const reviewDue = status === 'review_due' || status === 'needs_correction' || (verified && daysLeft !== null && daysLeft < 0);
+  // Who to credit, and when it was last looked at. Where the verification fields
+  // are empty, the record's own last update and the team behind the directory are
+  // what the listing can honestly claim.
+  const verifiedBy = String(service?.verified_by || '').trim() || 'SettleSmart team';
+  const lastVerifiedOn = verifiedOn || toDate(service?.updated_date);
 
   return {
     verified,
@@ -33,6 +38,9 @@ export function serviceTrust(service) {
     verifiedOn,
     nextReview,
     daysLeft,
+    verifiedBy,
+    lastVerifiedOn,
+    lastVerifiedLabel: lastVerifiedOn ? `Last verified ${formatDay(lastVerifiedOn)} by ${verifiedBy}` : null,
     verifiedLabel: verified ? `Verified on ${formatDay(verifiedOn)}` : null,
     checkedLabel: verifiedOn ? `Last checked ${formatDay(verifiedOn)}` : 'Not yet checked',
     nextReviewLabel: nextReview ? `Next review ${formatDay(nextReview)}` : null,

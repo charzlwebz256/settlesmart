@@ -1,0 +1,44 @@
+{
+  "name": "Journey Reminder Emails",
+  "definition": {
+    "document": {
+      "dsl": "1.0.0",
+      "name": "journey_reminder_emails",
+      "version": "1.0",
+      "namespace": "base44"
+    },
+    "do": [
+      {
+        "send_due_reminders": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "sendJourneyReminders"
+          },
+          "then": "end",
+          "x-base44": {
+            "title": "Send due journey reminders",
+            "description": "Only departures still ahead"
+          }
+        }
+      }
+    ]
+  },
+  "trigger": {
+    "condition": null,
+    "config": {
+      "trigger_type": "scheduled",
+      "events": [],
+      "schedule_mode": "interval",
+      "cron_expression": null,
+      "one_time_date": null,
+      "timezone": "UTC",
+      "interval_value": 5,
+      "interval_unit": "minutes",
+      "interval_anchor": "2026-12-28T21:38:54Z",
+      "ends_type": "never",
+      "ends_on_date": null,
+      "ends_after_count": null
+    }
+  },
+  "description": "Checks every five minutes for saved journeys that leave soon and emails the person the warning they chose."
+}

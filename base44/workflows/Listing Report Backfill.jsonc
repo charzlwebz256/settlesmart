@@ -1,0 +1,47 @@
+{
+  "name": "Listing Report Backfill",
+  "definition": {
+    "document": {
+      "dsl": "1.0.0",
+      "name": "listing_report_backfill",
+      "version": "1.0",
+      "namespace": "base44"
+    },
+    "do": [
+      {
+        "send_open_reports": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "notifyListingReport",
+            "args": {
+              "open_reports": true
+            }
+          },
+          "then": "end",
+          "x-base44": {
+            "title": "Email the two open reports",
+            "description": "Food Bank phone number and CIWA closure"
+          }
+        }
+      }
+    ]
+  },
+  "trigger": {
+    "condition": null,
+    "config": {
+      "trigger_type": "scheduled",
+      "events": [],
+      "schedule_mode": "one_time",
+      "cron_expression": null,
+      "one_time_date": "2026-12-28T22:25:00Z",
+      "timezone": "UTC",
+      "interval_value": null,
+      "interval_unit": null,
+      "interval_anchor": null,
+      "ends_type": "never",
+      "ends_on_date": null,
+      "ends_after_count": null
+    }
+  },
+  "description": "Sends the site admin the two listing reports that were open before alerts existed, so neither is lost."
+}

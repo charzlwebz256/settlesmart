@@ -144,6 +144,7 @@ export const MORE_GROUPS = [
     items: [
       { path: '/more-tools', label: 'SmartLife', labelKey: 'nav.smartlife', icon: Sparkles },
       { path: '/news', label: 'News and Updates', labelKey: 'nav.news', icon: Newspaper },
+      { path: '/deadlines', label: '2027 Deadlines', icon: CalendarDays },
       { path: '/resources/directory', label: 'National Directory', labelKey: 'nav.directory', icon: BookOpen },
       { path: '/transit-map', label: 'Transit Map', labelKey: 'nav.transit', icon: Bus },
       { path: '/legal', label: 'Legal and IRCC', labelKey: 'nav.legal', icon: Scale },

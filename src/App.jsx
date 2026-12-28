@@ -31,6 +31,7 @@ import Legal from './pages/Legal';
 import Emergency from './pages/Emergency';
 import NearMe from './pages/NearMe';
 import CanadianNewsUpdates from './pages/CanadianNewsUpdates';
+import Deadlines from './pages/Deadlines';
 import About from './pages/About';
 import Contact from './pages/Contact';
 import Education from './pages/Education';
@@ -124,6 +125,7 @@ const AuthenticatedApp = () => {
         <Route path="/emergency" element={<Emergency />} />
         <Route path="/near-me" element={<NearMe />} />
         <Route path="/news" element={<CanadianNewsUpdates />} />
+        <Route path="/deadlines" element={<Deadlines />} />
         <Route path="/about" element={<About />} />
         <Route path="/contact" element={<Contact />} />
         <Route path="/education" element={<Education />} />
