@@ -119,30 +119,51 @@ export default async function (req) {
       }
     }
 
-    await base44.asServiceRole.entities.VoiceTokenGrant.create({ subject, ip_hash: ipHash });
+    // The provider has the odd bad moment (a timeout, or a temporary error on
+    // their side). One retry follows, so a blip does not end the visitor's call.
+    const askNuance = () =>
+      fetch(`${NUANCE_API}/session-tokens`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          interface: 'nuance_live',
+          personality: {
+            persona_id: 'mira',
+            system_prompt: buildPrompt(profile, guest),
+          },
+          interface_setup: {
+            delegation: { type: 'none' },
+            video: { input: { camera: false } },
+            runtime_tools: { end_call: true },
+          },
+          expressiveness: 1.3,
+          end_user_id: endUserId,
+        }),
+        signal: AbortSignal.timeout(20000),
+      });
 
-    const response = await fetch(`${NUANCE_API}/session-tokens`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        interface: 'nuance_live',
-        personality: {
-          persona_id: 'mira',
-          system_prompt: buildPrompt(profile, guest),
-        },
-        interface_setup: {
-          delegation: { type: 'none' },
-          video: { input: { camera: false } },
-          runtime_tools: { end_call: true },
-        },
-        expressiveness: 1.3,
-        end_user_id: endUserId,
-      }),
-      signal: AbortSignal.timeout(20000),
-    });
+    let response = null;
+    for (let attempt = 0; attempt < 2 && !response; attempt += 1) {
+      if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 600));
+      try {
+        const current = await askNuance();
+        // A 5xx is the provider having a bad moment; anything else is a real answer.
+        if (current.status >= 500 && attempt === 0) continue;
+        response = current;
+      } catch (error) {
+        if (attempt === 1) throw error;
+      }
+    }
+
+    if (!response) {
+      return Response.json(
+        { error: 'Nexa could not start a voice call just now. Please try again in a moment.' },
+        { status: 502 }
+      );
+    }
 
     if (!response.ok) {
       const raw = (await response.text()).slice(0, 500);
@@ -184,6 +205,13 @@ export default async function (req) {
     const data = await response.json();
     if (!data?.token) {
       return Response.json({ error: 'Could not start the conversation' }, { status: 502 });
+    }
+    // The call is counted only now that Nuance has issued a token, so an attempt
+    // that failed does not use up one of the person's calls.
+    try {
+      await base44.asServiceRole.entities.VoiceTokenGrant.create({ subject, ip_hash: ipHash });
+    } catch (error) {
+      console.error(`Could not record the voice call: ${error.message}`);
     }
     return Response.json({ token: data.token, warnings: data.warnings || [] });
   } catch (error) {
