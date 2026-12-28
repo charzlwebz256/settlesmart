@@ -32,10 +32,13 @@ export default function DashboardCalendar() {
   });
 
   const { data: checklist } = useQuery({
-    queryKey: ['myChecklist'],
+    // Its own key, so the full list the Checklist page caches is never replaced
+    // by this page's shorter one.
+    queryKey: ['myChecklist', 'pending'],
     queryFn: async () => {
       const user = await base44.auth.me();
-      return base44.entities.ChecklistItem.filter({ created_by: user.email });
+      // Only the open items are shown here, so only those are read.
+      return base44.entities.ChecklistItem.filter({ created_by: user.email, is_completed: false });
     },
     initialData: [],
   });
@@ -51,7 +54,7 @@ export default function DashboardCalendar() {
     dayData[key].events.push(ev);
   });
 
-  checklist.filter(c => !c.is_completed && c.day_range).forEach(task => {
+  checklist.filter(c => c.day_range).forEach(task => {
     // We use day_range as a label. Pin to today as a visual reminder.
     const key = format(new Date(), 'yyyy-MM-dd');
     if (!dayData[key]) dayData[key] = { events: [], tasks: [] };
@@ -66,7 +69,7 @@ export default function DashboardCalendar() {
   // Selected day details
   const selectedKey = format(selected, 'yyyy-MM-dd');
   const selectedData = dayData[selectedKey] || { events: [], tasks: [] };
-  const pendingTasks = checklist.filter(c => !c.is_completed);
+  const pendingTasks = checklist;
 
   return (
     <div className="bg-card rounded-2xl border border-border/50 p-5">
