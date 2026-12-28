@@ -162,9 +162,16 @@ export default function Checklist() {
     const flush = async () => {
       const queued = readChecklistQueue();
       if (queued.length === 0) return;
-      for (const change of queued) {
+      // The last tick on an item is the one that counts, so each item goes once.
+      const latest = new Map();
+      queued.forEach((change) => latest.set(change.id, change));
+      const changes = [...latest.values()];
+      // One request per 500 ticks instead of one request per tick.
+      for (let i = 0; i < changes.length; i += 500) {
         try {
-          await base44.entities.ChecklistItem.update(change.id, { is_completed: change.is_completed });
+          await base44.entities.ChecklistItem.bulkUpdate(
+            changes.slice(i, i + 500).map((change) => ({ id: change.id, is_completed: change.is_completed }))
+          );
         } catch (_e) {
           return;
         }
