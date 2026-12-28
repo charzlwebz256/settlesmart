@@ -118,14 +118,20 @@ export default function NationalDirectory() {
         <EnglishOnlyNote />
         <div className="mt-3 flex flex-wrap gap-2">
           <button
-            onClick={downloadDirectoryPdf}
+            onClick={() => {
+              base44.analytics.track({ eventName: 'directory_download_requested' });
+              downloadDirectoryPdf();
+            }}
             className="flex items-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition-transform active:scale-95"
           >
             <Download className="h-3.5 w-3.5" />
             Download PDF
           </button>
           <button
-            onClick={downloadDirectoryHtml}
+            onClick={() => {
+              base44.analytics.track({ eventName: 'directory_download_requested' });
+              downloadDirectoryHtml();
+            }}
             className="flex items-center gap-1.5 rounded-xl border border-border/60 bg-card px-3 py-2 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
           >
             <FileDown className="h-3.5 w-3.5" />

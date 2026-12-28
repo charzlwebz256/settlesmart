@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils';
 import { institutionLogo } from '@/data/institutionLogos';
 import { officialLinks } from '@/data/officialLinks';
 import ReportListingButton from '@/components/reports/ReportListingButton';
+import { base44 } from '@/api/base44Client';
 
 // One organisation: opens its details on hover, tap or keyboard focus.
 export default function DirectoryEntry({ item, categoryLabel, province, allowMap = true }) {
@@ -77,6 +78,7 @@ export default function DirectoryEntry({ item, categoryLabel, province, allowMap
                 href={link.url}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => base44.analytics.track({ eventName: 'directory_provider_clicked' })}
                 className="inline-flex items-center gap-1 rounded-lg bg-primary/10 px-2 py-1 text-[11px] font-semibold text-primary transition-colors hover:bg-primary/20"
               >
                 {link.label}
@@ -88,6 +90,7 @@ export default function DirectoryEntry({ item, categoryLabel, province, allowMap
                 href={mapsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => base44.analytics.track({ eventName: 'directory_map_clicked' })}
                 className="inline-flex items-center gap-1 rounded-lg border border-border/60 px-2 py-1 text-[11px] font-semibold text-foreground transition-colors hover:bg-muted"
               >
                 Find on the map
