@@ -58,7 +58,7 @@ export default function MeetTheDeveloper() {
             <div className="flex-shrink-0">
               <div className="w-36 h-36 md:w-44 md:h-44 rounded-2xl overflow-hidden border-4 border-primary/20 shadow-lg">
                 <img
-                  src="https://media.base44.com/images/public/69f2dbb716d886c9c4ab31fc/58298bcc0_unnamed.jpg"
+                  src="https://media.base44.com/images/public/69f2dbb716d886c9c4ab31fc/v1/fit/w_352,h_352,q_90,enc_auto/58298bcc0_unnamed.jpg"
                   alt="Lwebuga Charles"
                   className="w-full h-full object-cover"
                 />
