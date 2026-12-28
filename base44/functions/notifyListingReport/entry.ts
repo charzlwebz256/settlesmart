@@ -72,6 +72,7 @@ export default async function (req) {
       const link = page.startsWith('/') ? `${appUrl}${page}` : `${appUrl}/services`;
       const lines = [
         cleanText(report.listing_name, 160) || 'A listing',
+        `  Listing type: ${cleanText(report.listing_type || 'listing', 40)}`,
         `  What is wrong: ${ISSUE_LABELS[report.issue_type] || cleanText(report.issue_type, 60)}`,
       ];
       if (report.details) lines.push(`  Reported note: ${cleanText(report.details, 600)}`);

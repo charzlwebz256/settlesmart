@@ -22,6 +22,13 @@ const STATUS_STYLES = {
   fixed: 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border-0',
 };
 
+// The stored values stay as they are; the dashboard shows them in plain words.
+const STATUS_LABELS = {
+  new: 'New',
+  reviewing: 'In progress',
+  fixed: 'Resolved',
+};
+
 function formatDate(value) {
   if (!value) return '—';
   try {
@@ -135,23 +142,23 @@ export default function ListingReportsSection() {
                   )}
                   {report.status === 'fixed' && (
                     <p className="mt-1 text-[10px] text-muted-foreground">
-                      Fixed {formatDate(report.resolved_at)}
+                      Resolved {formatDate(report.resolved_at)}
                       {report.resolved_by ? ` by ${report.resolved_by}` : ''}
                     </p>
                   )}
                 </div>
                 <div className="flex flex-shrink-0 flex-wrap items-center gap-1.5">
-                  <Badge className={cn('text-[10px] font-bold capitalize', STATUS_STYLES[report.status])}>
-                    {report.status}
+                  <Badge className={cn('text-[10px] font-bold', STATUS_STYLES[report.status])}>
+                    {STATUS_LABELS[report.status] || report.status}
                   </Badge>
                   {report.status !== 'reviewing' && report.status !== 'fixed' && (
                     <Button size="sm" variant="outline" className="h-7 rounded-lg px-2 text-[10px]" disabled={busyId === report.id} onClick={() => setStatus(report, 'reviewing')}>
-                      Mark reviewing
+                      In progress
                     </Button>
                   )}
                   {report.status !== 'fixed' && (
                     <Button size="sm" className="h-7 rounded-lg px-2 text-[10px]" disabled={busyId === report.id} onClick={() => setStatus(report, 'fixed')}>
-                      Mark fixed
+                      Resolve
                     </Button>
                   )}
                   {report.status === 'fixed' && (
