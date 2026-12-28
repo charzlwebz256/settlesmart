@@ -5,6 +5,7 @@ import { base44 } from '@/api/base44Client';
 import HomeHero from '../components/home/HomeHero';
 import QuickAccessGrid from '../components/home/QuickAccessGrid';
 import InfoBanner from '../components/home/InfoBanner';
+import SupportBanner from '../components/home/SupportBanner';
 import First30DaysBanner from '../components/home/First30DaysBanner';
 import OnboardingWalkthrough from '../components/onboarding/OnboardingWalkthrough';
 import MyProgressSection from '../components/home/MyProgressSection';
@@ -79,6 +80,7 @@ export default function Home() {
           <WhyCanadaSection />
           <QuickAccessGrid />
           <First30DaysBanner />
+          <SupportBanner />
           <InfoBanner />
         </>
       )}
