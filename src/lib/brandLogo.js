@@ -1,0 +1,2 @@
+// The SettleSmart logo, used everywhere the brand mark appears.
+export const LOGO_URL = 'https://base44.app/api/apps/69f2dbb716d886c9c4ab31fc/files/mp/public/69f2dbb716d886c9c4ab31fc/9d9b327a598a55f36491a9092dabfe07_settlesmart-logo.jpg';

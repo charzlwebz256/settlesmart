@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, Loader2, MailX, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
-const LOGO = 'https://media.base44.com/images/public/69f2dbb716d886c9c4ab31fc/e474b1609_SettleSmart.jpg';
+import { LOGO_URL as LOGO } from '@/lib/brandLogo';
 const SUPPORT_EMAIL = 'support@settlesmart.ca';
 
 // The web editor frames the page and the native editor serves it from a preview
@@ -62,7 +62,7 @@ export default function Unsubscribe() {
 
       <div className="relative w-full max-w-md">
         <div className="mb-6 flex items-center justify-center gap-2.5">
-          <img src={LOGO} alt="SettleSmart Canada" className="h-9 w-9 rounded-lg object-cover" />
+          <img src={LOGO} alt="SettleSmart Canada" className="h-9 w-9 rounded-lg bg-white object-cover scale-[1.75] translate-y-[22%]" />
           <span className="font-heading text-base font-extrabold tracking-tight">SettleSmart Canada</span>
         </div>
 

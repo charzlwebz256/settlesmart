@@ -18,6 +18,7 @@ import { NAV_BAR, ROOT_TABS, getActiveTab, visibleGroups, EMERGENCY_LINK, navTex
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
 import { flushQueuedConsents } from '@/lib/consent';
 import { applyTheme, saveTheme } from '@/lib/theme';
+import { LOGO_URL } from '@/lib/brandLogo';
 
 export default function AppLayout() {
   const location = useLocation();
@@ -148,8 +149,8 @@ export default function AppLayout() {
             </button>
           ) : (
             <Link to="/" aria-label="SettleSmart, home" className="flex min-w-0 shrink-0 items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-primary flex items-center justify-center overflow-hidden">
-                <img src="https://media.base44.com/images/public/69f2dbb716d886c9c4ab31fc/34a7de8f6_generated_image.png" alt="SettleSmart logo" className="w-9 h-9 object-cover" />
+              <div className="w-9 h-9 rounded-xl bg-white flex items-center justify-center overflow-hidden ring-1 ring-border/60">
+                <img src={LOGO_URL} alt="SettleSmart logo" className="w-9 h-9 object-cover scale-[1.75] translate-y-[22%]" />
               </div>
               <div className="hidden sm:block">
                 <h1 className="font-heading font-bold text-base leading-tight text-foreground">SettleSmart</h1>

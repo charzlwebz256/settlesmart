@@ -3,7 +3,7 @@ import { ShieldCheck, FileText, HelpCircle, MessageSquareHeart, ArrowRight, Arro
 import { FEEDBACK_URL } from '@/lib/gmailLink';
 import AnalyticsNotice from '@/components/consent/AnalyticsNotice';
 
-const LOGO = 'https://media.base44.com/images/public/69f2dbb716d886c9c4ab31fc/34a7de8f6_generated_image.png';
+import { LOGO_URL as LOGO } from '@/lib/brandLogo';
 
 const FEEDBACK_HREF = FEEDBACK_URL;
 
@@ -26,8 +26,8 @@ export default function SiteFooter() {
           {/* 1 — Brand + mission */}
           <div>
             <Link to="/" className="group inline-flex items-center gap-1.5 sm:gap-2.5">
-              <div className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-lg bg-primary shadow-sm transition-transform group-hover:scale-105 sm:h-10 sm:w-10 sm:rounded-xl">
-                <img src={LOGO} alt="SettleSmart logo" className="h-7 w-7 object-cover sm:h-10 sm:w-10" />
+              <div className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-lg bg-white ring-1 ring-border/60 shadow-sm transition-transform group-hover:scale-105 sm:h-10 sm:w-10 sm:rounded-xl">
+                <img src={LOGO} alt="SettleSmart logo" className="h-7 w-7 object-cover scale-[1.75] translate-y-[22%] sm:h-10 sm:w-10" />
               </div>
               <div>
                 <p className="font-heading text-xs font-bold leading-tight text-foreground sm:text-base">SettleSmart</p>
